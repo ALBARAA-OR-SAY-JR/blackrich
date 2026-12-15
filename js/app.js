@@ -43,17 +43,22 @@
   function initial(name) { return esc(String(name).trim().charAt(0).toUpperCase() || '?'); }
   var rate = C.points.redeemPointsPerSar;
   var CN = C.coins;
-  function coinsOf(u) { var a = u.amethyst || 0, o = u.onyx !== undefined ? u.onyx : u.balance; return { onyx: o, amethyst: a, value: o + a * CN.amethyst.value }; }
+  var KINDS = ['onyx', 'amethyst', 'royal', 'crown'];
+  function coinsOf(u) {
+    var k = { onyx: u.onyx !== undefined ? u.onyx : u.balance, amethyst: u.amethyst || 0, royal: u.royal || 0, crown: u.crown || 0 }, v = 0;
+    KINDS.forEach(function (n) { v += k[n] * CN[n].value; });
+    k.value = v; return k;
+  }
   function coinIcon(kind) {
-    return kind === 'amethyst'
-      ? '<svg class="coin am" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l5 6-10 12L2 9z"/><path class="f" d="M2 9h20M9 3l3 6 3-6M12 9v12"/></svg>'
-      : '<svg class="coin on" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle class="f" cx="12" cy="12" r="5.5"/></svg>';
+    if (kind === 'amethyst') return '<svg class="coin am" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l5 6-10 12L2 9z"/><path class="f" d="M2 9h20M9 3l3 6 3-6M12 9v12"/></svg>';
+    if (kind === 'royal') return '<svg class="coin ro" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3l-6.1 3.3 1.4-6.8L2.2 9.1l6.9-.8z"/></svg>';
+    if (kind === 'crown') return '<svg class="coin cr" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path class="f" d="M5.5 19h13"/></svg>';
+    return '<svg class="coin on" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle class="f" cx="12" cy="12" r="5.5"/></svg>';
   }
   function coinName(kind, n) { var c = CN[kind]; return n === 1 ? c.name : c.plural; }
   function bonusText(b) {
     var parts = [];
-    if (b.amethyst) parts.push(b.amethyst + ' ' + coinName('amethyst', b.amethyst));
-    if (b.onyx) parts.push(b.onyx + ' ' + coinName('onyx', b.onyx));
+    ['crown', 'royal', 'amethyst', 'onyx'].forEach(function (n) { if (b[n]) parts.push(b[n] + ' ' + coinName(n, b[n])); });
     return parts.join(' + ');
   }
   function isCloud() { return Store.mode === 'cloud'; }
@@ -79,14 +84,14 @@
     var a = $('#acctBtn');
     if (state.user) { a.innerHTML = '<span class="ini">' + initial(state.user.name) + '</span>'; a.setAttribute('aria-label', 'My account, ' + state.user.name); }
     else { a.innerHTML = svg('user'); a.setAttribute('aria-label', 'My account, sign in'); }
-    var cb = $('#coinBar');
-    if (cb) {
-      if (state.user) {
-        var k = coinsOf(state.user);
-        cb.hidden = false;
-        cb.innerHTML = '<div class="container coin-row"><span class="coin-chip" title="' + esc(CN.onyx.plural) + '">' + coinIcon('onyx') + '<b>' + k.onyx + '</b><span class="cn">' + esc(CN.onyx.plural) + '</span></span><span class="coin-chip" title="' + esc(CN.amethyst.plural) + '">' + coinIcon('amethyst') + '<b>' + k.amethyst + '</b><span class="cn">' + esc(CN.amethyst.plural) + '</span></span><span class="coin-total">= ' + k.value + ' points</span></div>';
-      } else { cb.hidden = true; cb.innerHTML = ''; }
-    }
+    var cl = $('#coinsL'), cr = $('#coinsR'), cb = $('#coinBar');
+    function chip(n, k, short) { return '<span class="hc" title="' + esc(CN[n].plural) + '" aria-label="' + k[n] + ' ' + esc(CN[n].plural) + '">' + coinIcon(n) + '<b>' + k[n] + '</b>' + (short ? '<span class="cn">' + esc(CN[n].name.replace(' Coin', '')) + '</span>' : '') + '</span>'; }
+    if (state.user) {
+      var k = coinsOf(state.user);
+      cl.hidden = false; cl.innerHTML = chip('onyx', k) + chip('amethyst', k);
+      cr.hidden = false; cr.innerHTML = chip('royal', k) + chip('crown', k);
+      cb.hidden = false; cb.innerHTML = '<div class="container coin-row">' + KINDS.map(function (n) { return chip(n, k, true); }).join('') + '<span class="coin-total">= ' + k.value + ' points</span></div>';
+    } else { [cl, cr, cb].forEach(function (e) { e.hidden = true; e.innerHTML = ''; }); }
     var al = $('#adminLink'); if (al) al.hidden = !(state.user && state.user.isAdmin);
     var r = state.route;
     $$('[data-route]').forEach(function (el) { if (el.dataset.route === r) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); });
@@ -133,6 +138,11 @@
   function levelBlock(lifetime) {
     var L = Store.levelFor(lifetime);
     return '<div class="card pad"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px"><strong>' + esc(L.cur.name) + ' level</strong><span class="muted">' + (L.next ? L.toNext + ' pts to ' + esc(L.next.name) : 'Top level reached') + '</span></div><div class="bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + L.pct + '" aria-label="Progress to next level"><div class="bar-fill" style="width:' + L.pct + '%"></div></div></div>';
+  }
+
+  function coinCards(u) {
+    var k = coinsOf(u);
+    return '<div class="stats coin-stats">' + KINDS.map(function (n) { return '<div class="card stat"><div class="v">' + coinIcon(n) + k[n] + '</div><div class="l">' + esc(CN[n].plural) + ' · ' + CN[n].value + (CN[n].value === 1 ? ' point' : ' points') + ' each</div></div>'; }).join('') + '</div>';
   }
 
   /* ---------- views ---------- */
@@ -251,7 +261,7 @@
   views.rewards = async function () {
     var u = state.user;
     var top = u
-      ? '<div class="stats"><div class="card stat"><div class="v">' + coinIcon('onyx') + coinsOf(u).onyx + '</div><div class="l">' + esc(CN.onyx.plural) + '</div></div><div class="card stat"><div class="v">' + coinIcon('amethyst') + coinsOf(u).amethyst + '</div><div class="l">' + esc(CN.amethyst.plural) + '</div></div><div class="card stat"><div class="v">' + sar(Math.floor(u.balance / rate)) + '</div><div class="l">Value of your coins (' + u.balance + ' points)</div></div><div class="card stat"><div class="v">' + esc(Store.levelFor(u.lifetime).cur.name) + '</div><div class="l">Your level</div></div></div><div style="margin-top:14px">' + levelBlock(u.lifetime) + '</div>'
+      ? coinCards(u) + '<div class="stats" style="margin-top:12px"><div class="card stat"><div class="v">' + sar(Math.floor(u.balance / rate)) + '</div><div class="l">Value of your coins (' + u.balance + ' points)</div></div><div class="card stat"><div class="v">' + esc(Store.levelFor(u.lifetime).cur.name) + '</div><div class="l">Your level</div></div></div><div style="margin-top:14px">' + levelBlock(u.lifetime) + '</div>'
       : '<div class="card pad" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><div><h2 style="font-size:1.3rem">Start earning today</h2><p class="muted">Create a free account and every order adds points.</p></div><a class="btn" href="#account">Create an account</a></div>';
     var cur = u ? Store.levelFor(u.lifetime).cur.name : null;
     var levels = C.levels.map(function (l) {
@@ -260,7 +270,7 @@
     return '<div class="container page-head"><h1>Rewards</h1><p>Earn points on every order and use them to save on the next one.</p></div>' +
       '<div class="container" style="padding-bottom:60px">' + top +
       '<h2 class="h2" style="margin:44px 0 16px">How it works</h2><div class="steps"><div class="card step-card"><div class="n">1</div><h3>Order</h3><p>Place an order while signed in to your account.</p></div><div class="card step-card"><div class="n">2</div><h3>Earn</h3><p>1 ' + esc(CN.onyx.name) + ' (1 point) for every 1 ' + C.currency + ' you pay, once the order is completed.</p></div><div class="card step-card"><div class="n">3</div><h3>Redeem</h3><p>' + rate + ' points = 1 ' + C.currency + ' off. Choose how many to use in your cart.</p></div></div>' +
-      '<h2 class="h2" style="margin:44px 0 6px">Two kinds of coins</h2><p class="muted" style="margin-bottom:16px">Onyx Coins are worth 1 point each. Amethyst Coins are rare and worth 3 points each.</p><div class="coins-info"><div class="card pad coin-card">' + coinIcon('onyx') + '<div><h3>' + esc(CN.onyx.name) + '</h3><p class="muted">Worth ' + CN.onyx.value + ' point. Earned on every order.</p></div></div><div class="card pad coin-card">' + coinIcon('amethyst') + '<div><h3>' + esc(CN.amethyst.name) + '</h3><p class="muted">Worth ' + CN.amethyst.value + ' points. Comes from lucky drops.</p></div></div></div>' +
+      '<h2 class="h2" style="margin:44px 0 6px">Four kinds of coins</h2><p class="muted" style="margin-bottom:16px">Every coin is worth points, and you can spend them all at checkout. The rarer the coin, the more it is worth.</p><div class="coins-info">' + KINDS.map(function (n) { return '<div class="card pad coin-card">' + coinIcon(n) + '<div><h3>' + esc(CN[n].name) + '</h3><p class="muted">Worth ' + CN[n].value + (CN[n].value === 1 ? ' point.' : ' points.') + (n === 'onyx' ? ' Earned on every order.' : ' Comes from lucky drops.') + '</p></div></div>'; }).join('') + '</div>' +
       '<h2 class="h2" style="margin:44px 0 6px">Lucky drops</h2><p class="muted" style="margin-bottom:16px">Every completed order gets one draw for a bonus, on top of your Onyx Coins.</p><div class="card drops">' + C.drops.map(function (d) { return '<div class="drop"><span class="ch">' + esc(d.chance) + '</span><span class="pz">' + esc(d.prize) + '</span><span class="nt muted">' + esc(d.note) + '</span></div>'; }).join('') + '</div>' +
       '<h2 class="h2" style="margin:44px 0 16px">Levels</h2><div class="levels">' + levels + '</div>' +
       '<h2 class="h2" style="margin:44px 0 16px">Points calculator</h2><div class="card pad calc"><label for="calcIn" style="font-weight:700">If I spend</label><input id="calcIn" type="number" min="0" step="1" inputmode="numeric" placeholder="0"><span>' + C.currency + '</span><span class="res" id="calcOut">I earn 0 Onyx Coins</span></div>' +
@@ -301,7 +311,7 @@
     var L = Store.levelFor(u.lifetime);
     return '<div class="container page-head"><h1>My Account</h1></div><div class="container" style="padding-bottom:60px">' +
       '<div class="profile"><div class="avatar" aria-hidden="true">' + initial(u.name) + '</div><div style="flex:1;min-width:0"><h2 style="font-size:1.6rem;overflow-wrap:anywhere">' + esc(u.name) + '</h2><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="badge">' + esc(L.cur.name) + '</span><span class="muted" style="font-size:.9rem">Member since ' + esc(new Date(u.created).toLocaleDateString(undefined, { dateStyle: 'medium' })) + '</span></div></div><button type="button" class="btn ghost sm" data-act="signout">Sign out</button></div>' +
-      '<div class="stats"><div class="card stat"><div class="v">' + coinIcon('onyx') + coinsOf(u).onyx + '</div><div class="l">' + esc(CN.onyx.plural) + '</div></div><div class="card stat"><div class="v">' + coinIcon('amethyst') + coinsOf(u).amethyst + '</div><div class="l">' + esc(CN.amethyst.plural) + '</div></div><div class="card stat"><div class="v">' + u.lifetime + '</div><div class="l">Lifetime points</div></div><div class="card stat"><div class="v">#' + mine.rank + '</div><div class="l">Leaderboard rank of ' + board.length + '</div></div></div>' +
+      coinCards(u) + '<div class="stats" style="margin-top:12px"><div class="card stat"><div class="v">' + u.balance + '</div><div class="l">Points to spend</div></div><div class="card stat"><div class="v">' + u.lifetime + '</div><div class="l">Lifetime points</div></div><div class="card stat"><div class="v">#' + mine.rank + '</div><div class="l">Leaderboard rank of ' + board.length + '</div></div><div class="card stat"><div class="v">' + u.orderCount + '</div><div class="l">Orders</div></div></div>' +
       '<div style="margin-top:14px">' + levelBlock(u.lifetime) + '</div>' +
       '<h2 class="h2" style="margin:40px 0 4px;font-size:1.6rem">Order history</h2>' +
       (orders.length ? '<div class="orders">' + orders.map(function (o) {

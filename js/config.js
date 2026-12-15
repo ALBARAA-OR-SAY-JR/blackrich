@@ -9,20 +9,22 @@ window.BR_CONFIG = {
   /* Points rules (editable): 1 point per 1 SAR paid; 10 points = 1 SAR off. */
   points: { earnPerSar: 1, redeemPointsPerSar: 10 },
 
-  /* The two coin types. Every order earns Onyx Coins (1 per SAR paid). Lucky drops add Amethyst Coins.
+  /* The four coin types. Every order earns Onyx Coins (1 per SAR paid). Lucky drops add the rarer coins.
      Spending always counts in points: 10 points = 1 SAR off. */
   coins: {
     onyx:     { name: 'Onyx Coin',     plural: 'Onyx Coins',     value: 1 },
-    amethyst: { name: 'Amethyst Coin', plural: 'Amethyst Coins', value: 3 }
+    amethyst: { name: 'Amethyst Coin', plural: 'Amethyst Coins', value: 3 },
+    royal:    { name: 'Royal Coin',    plural: 'Royal Coins',    value: 15 },
+    crown:    { name: 'Crown Coin',    plural: 'Crown Coins',    value: 30 }
   },
 
   /* Lucky drops (shown on the Rewards page). The real draw happens on the server when an order is marked
      Done, once per order. If you change these numbers, the database function set_order_status must change too. */
   drops: [
-    { chance: '1%',    prize: '1 Amethyst Coin',    note: '3 points' },
-    { chance: '0.1%',  prize: '10 Amethyst Coins',  note: 'Super drop, 30 points' },
-    { chance: '0.01%', prize: '5 Amethyst Coins',   note: '15 points' },
-    { chance: '0.01%', prize: '30 Onyx Coins',      note: '30 points' }
+    { chance: '1%',    prize: '1 Amethyst Coin',  note: '3 points' },
+    { chance: '0.1%',  prize: '1 Crown Coin',     note: 'Super drop, 30 points' },
+    { chance: '0.01%', prize: '1 Royal Coin',     note: '15 points' },
+    { chance: '0.01%', prize: '30 Onyx Coins',    note: '30 points' }
   ],
 
   /* Levels are based on lifetime points earned (editable). */

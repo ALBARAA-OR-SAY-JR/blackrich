@@ -54,11 +54,11 @@
       var s = await sb.auth.getSession();
       var session = s && s.data && s.data.session;
       if (!session) { cache = { user: null, at: Date.now() }; return null; }
-      var r = await sb.from('profiles').select('id,name,balance,onyx,amethyst,lifetime,order_count,spent,is_admin,created_at').eq('id', session.user.id).maybeSingle();
+      var r = await sb.from('profiles').select('id,name,balance,onyx,amethyst,royal,crown,lifetime,order_count,spent,is_admin,created_at').eq('id', session.user.id).maybeSingle();
       if (r.error) throw r.error;
       if (!r.data) { cache = { user: null, at: Date.now() }; return null; }
       var p = r.data;
-      var u = { id: p.id, name: p.name, balance: p.balance, onyx: p.onyx, amethyst: p.amethyst, lastBonus: null, lifetime: p.lifetime, orderCount: p.order_count, spent: Number(p.spent), created: Date.parse(p.created_at), isAdmin: !!p.is_admin };
+      var u = { id: p.id, name: p.name, balance: p.balance, onyx: p.onyx, amethyst: p.amethyst, royal: p.royal, crown: p.crown, lastBonus: null, lifetime: p.lifetime, orderCount: p.order_count, spent: Number(p.spent), created: Date.parse(p.created_at), isAdmin: !!p.is_admin };
       try {
         var lb = await sb.from('orders').select('code,bonus').eq('user_id', p.id).not('bonus', 'is', null).order('created_at', { ascending: false }).limit(1);
         if (lb.data && lb.data[0]) u.lastBonus = lb.data[0];
