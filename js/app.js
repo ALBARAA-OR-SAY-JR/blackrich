@@ -42,6 +42,20 @@
   }
   function initial(name) { return esc(String(name).trim().charAt(0).toUpperCase() || '?'); }
   var rate = C.points.redeemPointsPerSar;
+  var CN = C.coins;
+  function coinsOf(u) { var a = u.amethyst || 0, o = u.onyx !== undefined ? u.onyx : u.balance; return { onyx: o, amethyst: a, value: o + a * CN.amethyst.value }; }
+  function coinIcon(kind) {
+    return kind === 'amethyst'
+      ? '<svg class="coin am" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l5 6-10 12L2 9z"/><path class="f" d="M2 9h20M9 3l3 6 3-6M12 9v12"/></svg>'
+      : '<svg class="coin on" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle class="f" cx="12" cy="12" r="5.5"/></svg>';
+  }
+  function coinName(kind, n) { var c = CN[kind]; return n === 1 ? c.name : c.plural; }
+  function bonusText(b) {
+    var parts = [];
+    if (b.amethyst) parts.push(b.amethyst + ' ' + coinName('amethyst', b.amethyst));
+    if (b.onyx) parts.push(b.onyx + ' ' + coinName('onyx', b.onyx));
+    return parts.join(' + ');
+  }
   function isCloud() { return Store.mode === 'cloud'; }
   var STATUS = { new: 'Received', preparing: 'Preparing', done: 'Completed', cancelled: 'Cancelled' };
   var adminTimer = null;
@@ -65,6 +79,14 @@
     var a = $('#acctBtn');
     if (state.user) { a.innerHTML = '<span class="ini">' + initial(state.user.name) + '</span>'; a.setAttribute('aria-label', 'My account, ' + state.user.name); }
     else { a.innerHTML = svg('user'); a.setAttribute('aria-label', 'My account, sign in'); }
+    var cb = $('#coinBar');
+    if (cb) {
+      if (state.user) {
+        var k = coinsOf(state.user);
+        cb.hidden = false;
+        cb.innerHTML = '<div class="container coin-row"><span class="coin-chip" title="' + esc(CN.onyx.plural) + '">' + coinIcon('onyx') + '<b>' + k.onyx + '</b><span class="cn">' + esc(CN.onyx.plural) + '</span></span><span class="coin-chip" title="' + esc(CN.amethyst.plural) + '">' + coinIcon('amethyst') + '<b>' + k.amethyst + '</b><span class="cn">' + esc(CN.amethyst.plural) + '</span></span><span class="coin-total">= ' + k.value + ' points</span></div>';
+      } else { cb.hidden = true; cb.innerHTML = ''; }
+    }
     var al = $('#adminLink'); if (al) al.hidden = !(state.user && state.user.isAdmin);
     var r = state.route;
     $$('[data-route]').forEach(function (el) { if (el.dataset.route === r) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); });
@@ -125,9 +147,9 @@
       '<section class="hero"><div class="container hero-in"><div>' +
         '<p class="eyebrow">Welcome to BLACK &amp; RICH</p>' +
         '<h1><span>Play. Eat.</span><span class="grad">Chill. Repeat.</span></h1>' +
-        '<p class="lead">PS5 sessions, lughoza, mojito and ice cream. Order here, earn points on every riyal and climb the leaderboard.</p>' +
+        '<p class="lead">PS5 sessions, lughoza, cocktails and ice cream. Order here, earn coins on every riyal and climb the leaderboard.</p>' +
         '<div class="cta"><a class="btn" href="#menu">View the menu</a><a class="btn ghost" href="#account">Join rewards</a></div>' +
-      '</div><div class="collage" aria-hidden="true"><figure><img src="assets/ps5.jpg" alt=""></figure><figure><img src="assets/lughoza.jpg" alt=""></figure><figure><img src="assets/mojito.jpg" alt=""></figure></div></div></section>' +
+      '</div><div class="collage" aria-hidden="true"><figure><img src="assets/ps5.jpg" alt=""></figure><figure><img src="assets/lughoza.jpg" alt=""></figure><figure><img src="assets/cocktail.jpg" alt=""></figure></div></div></section>' +
 
       '<section class="section"><div class="container"><div class="sec-head"><div><p class="eyebrow">Menu</p><h2 class="h2">What we serve</h2></div><a class="btn ghost sm" href="#menu">Full menu</a></div><div class="cats">' + cards + '</div></div></section>' +
 
@@ -186,7 +208,7 @@
       (o.discount ? '<li><span>Points discount (' + o.pointsUsed + ' pts)</span><span>− ' + sar(o.discount) + '</span></li>' : '') +
       '<li><strong>Total</strong><strong>' + sar(o.total) + '</strong></li></ul>' +
       '<p style="margin-bottom:16px"><strong>Show this order number at the counter.</strong></p>' +
-      (o.userId && u ? (o.pending ? '<div class="earn"><strong>+' + o.earned + ' points coming</strong><div class="muted">They are added to your account when your order is completed.' + (o.pointsUsed ? ' ' + o.pointsUsed + ' points were used on this order.' : '') + '</div></div>' : '<div class="earn"><strong>+' + o.earned + ' points earned</strong><div class="muted">New balance: ' + u.balance + ' pts</div></div>')
+      (o.userId && u ? (o.pending ? '<div class="earn"><strong>+' + o.earned + ' ' + esc(CN.onyx.plural) + ' coming</strong><div class="muted">They are added to your account when your order is completed, and you get a draw for a lucky drop.' + (o.pointsUsed ? ' ' + o.pointsUsed + ' points were used on this order.' : '') + '</div></div>' : '<div class="earn"><strong>+' + o.earned + ' ' + esc(CN.onyx.plural) + ' earned</strong><div class="muted">New balance: ' + u.balance + ' points</div></div>')
         : '<div class="earn"><strong>No points on this order</strong><div class="muted">You ordered as a guest. <a href="#account" style="color:var(--accent);font-weight:700">Create an account</a> to earn points next time.</div></div>') +
       '<div class="acts"><a class="btn" href="#menu" data-act="order-done">Order more</a><button type="button" class="btn ghost" data-act="order-done">Done</button></div></div></div>';
   }
@@ -202,7 +224,7 @@
     var pts;
     if (state.user) {
       pts = k.max >= rate
-        ? '<div class="redeem"><label for="redeemRange">Use points <span class="muted">(you have ' + state.user.balance + ')</span></label><input type="range" id="redeemRange" min="0" max="' + k.max + '" step="' + rate + '" value="' + k.used + '"><div class="rrow"><span id="rrVal">' + k.used + ' pts = ' + sar(k.discount) + ' off</span><span><button type="button" class="link-btn" data-act="redeem-max">Use max</button> · <button type="button" class="link-btn" data-act="redeem-none">None</button></span></div></div>'
+        ? '<div class="redeem"><label for="redeemRange">Use points <span class="muted">(you have ' + state.user.balance + ' from your coins)</span></label><input type="range" id="redeemRange" min="0" max="' + k.max + '" step="' + rate + '" value="' + k.used + '"><div class="rrow"><span id="rrVal">' + k.used + ' pts = ' + sar(k.discount) + ' off</span><span><button type="button" class="link-btn" data-act="redeem-max">Use max</button> · <button type="button" class="link-btn" data-act="redeem-none">None</button></span></div></div>'
         : '<p class="note" style="margin:12px 0">You have ' + state.user.balance + ' points. You can use points once you have at least ' + rate + '.</p>';
     } else {
       pts = '<p class="note" style="margin:12px 0"><a href="#account" data-act="auth-from-cart" style="color:var(--accent);font-weight:700">Sign in or create an account</a> to earn points on this order.</p>';
@@ -213,7 +235,7 @@
       '<div class="sum-row" id="discRow"' + (k.used ? '' : ' hidden') + '><span>Points discount</span><span class="ok" id="sumDisc">− ' + sar(k.discount) + '</span></div>' +
       pts +
       '<div class="sum-row total"><span>Total</span><span id="sumTotal">' + sar(k.total) + '</span></div>' +
-      (state.user ? '<p class="note" id="sumEarn" style="margin-top:6px">You will earn ' + k.earned + ' points' + (isCloud() ? ' when your order is completed.' : '.') + '</p>' : '') +
+      (state.user ? '<p class="note" id="sumEarn" style="margin-top:6px">You will earn ' + k.earned + ' ' + esc(CN.onyx.plural) + (isCloud() ? ' when your order is completed, plus a draw for a lucky drop.' : '.') + '</p>' : '') +
       '<button type="button" class="btn block" style="margin-top:16px" data-act="checkout">Place order</button>' +
       '<button type="button" class="btn ghost block sm" style="margin-top:10px" data-act="clear-cart">Clear cart</button></aside></div>';
   };
@@ -221,7 +243,7 @@
     var k = calc();
     var set = function (id, t) { var e = document.getElementById(id); if (e) e.textContent = t; };
     set('sumDisc', '− ' + sar(k.discount)); set('sumTotal', sar(k.total)); set('rrVal', k.used + ' pts = ' + sar(k.discount) + ' off');
-    set('sumEarn', 'You will earn ' + k.earned + ' points' + (isCloud() ? ' when your order is completed.' : '.'));
+    set('sumEarn', 'You will earn ' + k.earned + ' ' + CN.onyx.plural + (isCloud() ? ' when your order is completed, plus a draw for a lucky drop.' : '.'));
     var d = $('#discRow'); if (d) d.hidden = !k.used;
   }
 
@@ -229,7 +251,7 @@
   views.rewards = async function () {
     var u = state.user;
     var top = u
-      ? '<div class="stats"><div class="card stat"><div class="v">' + u.balance + '</div><div class="l">Points balance</div></div><div class="card stat"><div class="v">' + u.lifetime + '</div><div class="l">Lifetime points</div></div><div class="card stat"><div class="v">' + sar(Math.floor(u.balance / rate)) + '</div><div class="l">Value of your points</div></div><div class="card stat"><div class="v">' + esc(Store.levelFor(u.lifetime).cur.name) + '</div><div class="l">Your level</div></div></div><div style="margin-top:14px">' + levelBlock(u.lifetime) + '</div>'
+      ? '<div class="stats"><div class="card stat"><div class="v">' + coinIcon('onyx') + coinsOf(u).onyx + '</div><div class="l">' + esc(CN.onyx.plural) + '</div></div><div class="card stat"><div class="v">' + coinIcon('amethyst') + coinsOf(u).amethyst + '</div><div class="l">' + esc(CN.amethyst.plural) + '</div></div><div class="card stat"><div class="v">' + sar(Math.floor(u.balance / rate)) + '</div><div class="l">Value of your coins (' + u.balance + ' points)</div></div><div class="card stat"><div class="v">' + esc(Store.levelFor(u.lifetime).cur.name) + '</div><div class="l">Your level</div></div></div><div style="margin-top:14px">' + levelBlock(u.lifetime) + '</div>'
       : '<div class="card pad" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap"><div><h2 style="font-size:1.3rem">Start earning today</h2><p class="muted">Create a free account and every order adds points.</p></div><a class="btn" href="#account">Create an account</a></div>';
     var cur = u ? Store.levelFor(u.lifetime).cur.name : null;
     var levels = C.levels.map(function (l) {
@@ -237,9 +259,11 @@
     }).join('');
     return '<div class="container page-head"><h1>Rewards</h1><p>Earn points on every order and use them to save on the next one.</p></div>' +
       '<div class="container" style="padding-bottom:60px">' + top +
-      '<h2 class="h2" style="margin:44px 0 16px">How it works</h2><div class="steps"><div class="card step-card"><div class="n">1</div><h3>Order</h3><p>Place an order while signed in to your account.</p></div><div class="card step-card"><div class="n">2</div><h3>Earn</h3><p>' + C.points.earnPerSar + ' point for every 1 ' + C.currency + ' you pay.</p></div><div class="card step-card"><div class="n">3</div><h3>Redeem</h3><p>' + rate + ' points = 1 ' + C.currency + ' off. Choose how many to use in your cart.</p></div></div>' +
+      '<h2 class="h2" style="margin:44px 0 16px">How it works</h2><div class="steps"><div class="card step-card"><div class="n">1</div><h3>Order</h3><p>Place an order while signed in to your account.</p></div><div class="card step-card"><div class="n">2</div><h3>Earn</h3><p>1 ' + esc(CN.onyx.name) + ' (1 point) for every 1 ' + C.currency + ' you pay, once the order is completed.</p></div><div class="card step-card"><div class="n">3</div><h3>Redeem</h3><p>' + rate + ' points = 1 ' + C.currency + ' off. Choose how many to use in your cart.</p></div></div>' +
+      '<h2 class="h2" style="margin:44px 0 6px">Two kinds of coins</h2><p class="muted" style="margin-bottom:16px">Onyx Coins are worth 1 point each. Amethyst Coins are rare and worth 3 points each.</p><div class="coins-info"><div class="card pad coin-card">' + coinIcon('onyx') + '<div><h3>' + esc(CN.onyx.name) + '</h3><p class="muted">Worth ' + CN.onyx.value + ' point. Earned on every order.</p></div></div><div class="card pad coin-card">' + coinIcon('amethyst') + '<div><h3>' + esc(CN.amethyst.name) + '</h3><p class="muted">Worth ' + CN.amethyst.value + ' points. Comes from lucky drops.</p></div></div></div>' +
+      '<h2 class="h2" style="margin:44px 0 6px">Lucky drops</h2><p class="muted" style="margin-bottom:16px">Every completed order gets one draw for a bonus, on top of your Onyx Coins.</p><div class="card drops">' + C.drops.map(function (d) { return '<div class="drop"><span class="ch">' + esc(d.chance) + '</span><span class="pz">' + esc(d.prize) + '</span><span class="nt muted">' + esc(d.note) + '</span></div>'; }).join('') + '</div>' +
       '<h2 class="h2" style="margin:44px 0 16px">Levels</h2><div class="levels">' + levels + '</div>' +
-      '<h2 class="h2" style="margin:44px 0 16px">Points calculator</h2><div class="card pad calc"><label for="calcIn" style="font-weight:700">If I spend</label><input id="calcIn" type="number" min="0" step="1" inputmode="numeric" placeholder="0"><span>' + C.currency + '</span><span class="res" id="calcOut">I earn 0 points</span></div>' +
+      '<h2 class="h2" style="margin:44px 0 16px">Points calculator</h2><div class="card pad calc"><label for="calcIn" style="font-weight:700">If I spend</label><input id="calcIn" type="number" min="0" step="1" inputmode="numeric" placeholder="0"><span>' + C.currency + '</span><span class="res" id="calcOut">I earn 0 Onyx Coins</span></div>' +
       '<div style="margin-top:30px"><a class="btn" href="#menu">Start ordering</a></div></div>';
   };
 
@@ -277,11 +301,11 @@
     var L = Store.levelFor(u.lifetime);
     return '<div class="container page-head"><h1>My Account</h1></div><div class="container" style="padding-bottom:60px">' +
       '<div class="profile"><div class="avatar" aria-hidden="true">' + initial(u.name) + '</div><div style="flex:1;min-width:0"><h2 style="font-size:1.6rem;overflow-wrap:anywhere">' + esc(u.name) + '</h2><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="badge">' + esc(L.cur.name) + '</span><span class="muted" style="font-size:.9rem">Member since ' + esc(new Date(u.created).toLocaleDateString(undefined, { dateStyle: 'medium' })) + '</span></div></div><button type="button" class="btn ghost sm" data-act="signout">Sign out</button></div>' +
-      '<div class="stats"><div class="card stat"><div class="v">' + u.balance + '</div><div class="l">Points balance</div></div><div class="card stat"><div class="v">' + u.lifetime + '</div><div class="l">Lifetime points</div></div><div class="card stat"><div class="v">#' + mine.rank + '</div><div class="l">Leaderboard rank of ' + board.length + '</div></div><div class="card stat"><div class="v">' + u.orderCount + '</div><div class="l">Orders</div></div></div>' +
+      '<div class="stats"><div class="card stat"><div class="v">' + coinIcon('onyx') + coinsOf(u).onyx + '</div><div class="l">' + esc(CN.onyx.plural) + '</div></div><div class="card stat"><div class="v">' + coinIcon('amethyst') + coinsOf(u).amethyst + '</div><div class="l">' + esc(CN.amethyst.plural) + '</div></div><div class="card stat"><div class="v">' + u.lifetime + '</div><div class="l">Lifetime points</div></div><div class="card stat"><div class="v">#' + mine.rank + '</div><div class="l">Leaderboard rank of ' + board.length + '</div></div></div>' +
       '<div style="margin-top:14px">' + levelBlock(u.lifetime) + '</div>' +
       '<h2 class="h2" style="margin:40px 0 4px;font-size:1.6rem">Order history</h2>' +
       (orders.length ? '<div class="orders">' + orders.map(function (o) {
-        return '<div class="card order"><span class="code">' + esc(o.code) + '</span><span>' + price(o.total) + '</span>' + (o.status ? '<span class="badge st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span>' : '') + '<span class="ds">' + esc(dateStr(o.date)) + ' · ' + o.lines.map(function (l) { return l.qty + '× ' + esc(l.name); }).join(', ') + (o.earned ? ' · ' + (o.status && o.status !== 'done' ? (o.status === 'cancelled' ? '' : o.earned + ' pts on completion') : '+' + o.earned + ' pts') : '') + '</span><button type="button" class="btn ghost sm" data-act="reorder" data-code="' + esc(o.code) + '">Order again</button></div>';
+        return '<div class="card order"><span class="code">' + esc(o.code) + '</span><span>' + price(o.total) + '</span>' + (o.status ? '<span class="badge st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span>' : '') + '<span class="ds">' + esc(dateStr(o.date)) + ' · ' + o.lines.map(function (l) { return l.qty + '× ' + esc(l.name); }).join(', ') + (o.earned ? ' · ' + (o.status && o.status !== 'done' ? (o.status === 'cancelled' ? '' : o.earned + ' ' + esc(CN.onyx.plural) + ' on completion') : '+' + o.earned + ' ' + esc(CN.onyx.plural)) : '') + (o.bonus ? ' · <span class="lucky">Lucky drop: ' + esc(bonusText(o.bonus)) + '</span>' : '') + '</span><button type="button" class="btn ghost sm" data-act="reorder" data-code="' + esc(o.code) + '">Order again</button></div>';
       }).join('') + '</div>' : '<div class="card empty" style="margin-top:14px"><h3>No orders yet</h3><p>Your orders will show up here.</p><a class="btn" href="#menu">Browse the menu</a></div>') + '</div>';
   };
 
@@ -296,7 +320,7 @@
       return '<div class="card pad adm-order"><div class="adm-top"><span class="code">' + esc(o.code) + '</span><span class="badge st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span><span class="muted">' + esc(dateStr(o.date)) + '</span></div>' +
         '<div class="adm-who"><strong>' + esc(o.userName || 'Guest') + '</strong>' + (o.userId ? '' : ' <span class="muted">(no account)</span>') + '</div>' +
         '<ul class="adm-lines">' + o.lines.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' +
-        '<div class="adm-sum"><span>Total ' + price(o.total) + (o.discount ? ' <span class="muted">(after ' + o.pointsUsed + ' pts)</span>' : '') + '</span>' + (o.userId ? '<span class="muted">' + o.earned + ' pts on completion</span>' : '') + '</div>' +
+        '<div class="adm-sum"><span>Total ' + price(o.total) + (o.discount ? ' <span class="muted">(after ' + o.pointsUsed + ' pts)</span>' : '') + '</span>' + (o.userId ? '<span class="muted">' + (o.bonus ? 'Lucky drop: ' + esc(bonusText(o.bonus)) : (o.status === 'done' ? o.earned + ' ' + esc(CN.onyx.plural) + ' given' : o.earned + ' ' + esc(CN.onyx.plural) + ' on completion')) + '</span>' : '') + '</div>' +
         (btns ? '<div class="adm-acts">' + btns + '</div>' : '') + '</div>';
     }).join('');
   }
@@ -317,6 +341,16 @@
       '<div id="admList" class="adm-list" aria-live="polite"><div class="card empty"><p>Loading orders…</p></div></div></div>';
   };
 
+  function luckyNotice() {
+    var u = state.user, lb = u && u.lastBonus;
+    if (!lb) return;
+    var key = 'br_seen_bonus_' + u.id, seen = null;
+    try { seen = localStorage.getItem(key); } catch (e) {}
+    if (seen === lb.code) return;
+    try { localStorage.setItem(key, lb.code); } catch (e) {}
+    setTimeout(function () { toast('Lucky drop on ' + lb.code + ': you won ' + bonusText(lb.bonus) + '!'); }, 400);
+  }
+
   /* ---------- render ---------- */
   async function render(opts) {
     opts = opts || {};
@@ -324,6 +358,7 @@
     state.route = route();
     state.user = await Store.currentUser(!!opts.nav);
     if (state.route !== 'admin' && adminTimer) { clearInterval(adminTimer); adminTimer = null; }
+    luckyNotice();
     var html = await views[state.route]();
     if (token !== state.token) return;
     view.innerHTML = html;
@@ -397,7 +432,7 @@
         el.disabled = true;
         var ar = await Store.setOrderStatus(Number(id), el.dataset.st);
         if (!ar.ok) { toast(ar.error); el.disabled = false; break; }
-        toast('Order ' + ar.order.code + ': ' + (STATUS[ar.order.status] || ar.order.status)); await loadAdmin();
+        toast('Order ' + ar.order.code + ': ' + (STATUS[ar.order.status] || ar.order.status) + (ar.order.bonus ? '. Lucky drop: ' + bonusText(ar.order.bonus) + '!' : '')); await loadAdmin();
         break;
       case 'reorder':
         var list = await Store.ordersFor(state.user.id), o = list.filter(function (x) { return x.code === el.dataset.code; })[0];
@@ -412,7 +447,7 @@
     else if (t.id === 'redeemRange') { state.redeem = Number(t.value); refreshSummary(); }
     else if (t.id === 'calcIn') {
       var v = Math.max(0, parseFloat(t.value) || 0), p = Math.floor(v * C.points.earnPerSar);
-      $('#calcOut').textContent = 'I earn ' + p + ' points (worth ' + sar(Math.floor(p / rate)) + ' later)';
+      $('#calcOut').textContent = 'I earn ' + p + ' Onyx Coins (worth ' + sar(Math.floor(p / rate)) + ' later)';
     }
   });
 

@@ -39,7 +39,7 @@
       id: r.id, code: r.code, date: Date.parse(r.created_at), userId: r.user_id, userName: r.user_name,
       lines: (r.lines || []).map(function (l) { return { id: l.id, no: l.no, name: l.name, price: Number(l.price), qty: l.qty }; }),
       subtotal: Number(r.subtotal), pointsUsed: r.points_used, discount: Number(r.discount), total: Number(r.total),
-      earned: r.earned, status: r.status, pending: r.status !== 'done'
+      earned: r.earned, bonus: r.bonus || null, status: r.status, pending: r.status !== 'done'
     };
   }
   function errMsg(e) {
@@ -54,11 +54,15 @@
       var s = await sb.auth.getSession();
       var session = s && s.data && s.data.session;
       if (!session) { cache = { user: null, at: Date.now() }; return null; }
-      var r = await sb.from('profiles').select('id,name,balance,lifetime,order_count,spent,is_admin,created_at').eq('id', session.user.id).maybeSingle();
+      var r = await sb.from('profiles').select('id,name,balance,onyx,amethyst,lifetime,order_count,spent,is_admin,created_at').eq('id', session.user.id).maybeSingle();
       if (r.error) throw r.error;
       if (!r.data) { cache = { user: null, at: Date.now() }; return null; }
       var p = r.data;
-      var u = { id: p.id, name: p.name, balance: p.balance, lifetime: p.lifetime, orderCount: p.order_count, spent: Number(p.spent), created: Date.parse(p.created_at), isAdmin: !!p.is_admin };
+      var u = { id: p.id, name: p.name, balance: p.balance, onyx: p.onyx, amethyst: p.amethyst, lastBonus: null, lifetime: p.lifetime, orderCount: p.order_count, spent: Number(p.spent), created: Date.parse(p.created_at), isAdmin: !!p.is_admin };
+      try {
+        var lb = await sb.from('orders').select('code,bonus').eq('user_id', p.id).not('bonus', 'is', null).order('created_at', { ascending: false }).limit(1);
+        if (lb.data && lb.data[0]) u.lastBonus = lb.data[0];
+      } catch (e) { /* the lucky-drop notice is optional */ }
       cache = { user: u, at: Date.now() };
       return u;
     } catch (e) {

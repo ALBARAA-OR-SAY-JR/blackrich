@@ -9,6 +9,22 @@ window.BR_CONFIG = {
   /* Points rules (editable): 1 point per 1 SAR paid; 10 points = 1 SAR off. */
   points: { earnPerSar: 1, redeemPointsPerSar: 10 },
 
+  /* The two coin types. Every order earns Onyx Coins (1 per SAR paid). Lucky drops add Amethyst Coins.
+     Spending always counts in points: 10 points = 1 SAR off. */
+  coins: {
+    onyx:     { name: 'Onyx Coin',     plural: 'Onyx Coins',     value: 1 },
+    amethyst: { name: 'Amethyst Coin', plural: 'Amethyst Coins', value: 3 }
+  },
+
+  /* Lucky drops (shown on the Rewards page). The real draw happens on the server when an order is marked
+     Done, once per order. If you change these numbers, the database function set_order_status must change too. */
+  drops: [
+    { chance: '1%',    prize: '1 Amethyst Coin',    note: '3 points' },
+    { chance: '0.1%',  prize: '10 Amethyst Coins',  note: 'Super drop, 30 points' },
+    { chance: '0.01%', prize: '5 Amethyst Coins',   note: '15 points' },
+    { chance: '0.01%', prize: '30 Onyx Coins',      note: '30 points' }
+  ],
+
   /* Levels are based on lifetime points earned (editable). */
   levels: [
     { name: 'Member', min: 0 },
@@ -19,7 +35,7 @@ window.BR_CONFIG = {
   categories: [
     { id: 'gaming',   name: 'Gaming',    img: 'assets/ps5.jpg',      alt: 'PlayStation 5 console with controller' },
     { id: 'lughoza',  name: 'Lughoza',   img: 'assets/lughoza.jpg',  alt: 'Ridged chips served with three dips' },
-    { id: 'mojito',   name: 'Mojito',    img: 'assets/mojito.jpg',   alt: 'Mojito with mint and lime' },
+    { id: 'cocktail', name: 'Cocktail',  img: 'assets/cocktail.jpg', alt: 'Iced cocktail with mint and lime' },
     { id: 'icecream', name: 'Ice Cream', img: 'assets/icecream.jpg', alt: 'Bowl of ice cream' }
   ],
 
@@ -30,7 +46,7 @@ window.BR_CONFIG = {
     { id: 3, no: 3, cat: 'lughoza',  name: 'Normal Lughoza',                    price: 6 },
     { id: 4, no: 4, cat: 'lughoza',  name: 'Vegetable Lughoza',                 price: 6 },
     { id: 5, no: 5, cat: 'lughoza',  name: 'Spicy Lughoza',                     price: 6 },
-    { id: 6, no: 6, cat: 'mojito',   name: 'Mojito',                            price: 6 },
+    { id: 6, no: 6, cat: 'cocktail', name: 'Cocktail',                          price: 6 },
     { id: 7, no: 7, cat: 'icecream', name: 'Ice Cream',                         price: 2 }
   ],
 
