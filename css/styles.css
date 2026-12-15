@@ -346,10 +346,7 @@ p { margin: 0; }
 .coin.cr path { fill: #f5b301; stroke: #92650a; stroke-width: 1.2; stroke-linejoin: round; }
 .coin.cr .f { fill: none; stroke: #fff4c2; stroke-width: 1.2; }
 .coinbar .hc { padding-block: 3px; }
-@media (min-width: 1280px) {
-  .coins-l:not([hidden]), .coins-r:not([hidden]) { display: flex; }
-  .coinbar { display: none !important; }
-}
+
 .coin-stats .v .coin { width: 28px; height: 28px; }
 
 .nav a { white-space: nowrap; }
@@ -360,7 +357,7 @@ p { margin: 0; }
 .coins-er { right: 24px; }
 @media (min-width: 1440px) {
   .coins-edge:not([hidden]) { display: flex; }
-  .coins-l, .coins-r { display: none !important; }
+  .coinbar { display: none !important; }
 }
 
 .hc.x, .is-guest .hc { opacity: .62; }
