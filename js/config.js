@@ -9,6 +9,9 @@ window.BR_CONFIG = {
   /* Points rules (editable): 1 point per 1 SAR paid; 10 points = 1 SAR off. */
   points: { earnPerSar: 1, redeemPointsPerSar: 10 },
 
+  /* Order safety limits (the database enforces the same numbers). */
+  limits: { maxPerItem: 10, maxItems: 20, maxTotal: 300 },
+
   /* The four coin types. Every order earns Onyx Coins (1 per SAR paid). Lucky drops add the rarer coins.
      Spending always counts in points: 10 points = 1 SAR off. */
   coins: {

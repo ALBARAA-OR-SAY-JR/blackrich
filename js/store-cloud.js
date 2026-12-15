@@ -54,11 +54,11 @@
       var s = await sb.auth.getSession();
       var session = s && s.data && s.data.session;
       if (!session) { cache = { user: null, at: Date.now() }; return null; }
-      var r = await sb.from('profiles').select('id,name,balance,onyx,amethyst,royal,crown,lifetime,order_count,spent,is_admin,created_at').eq('id', session.user.id).maybeSingle();
+      var r = await sb.from('profiles').select('id,name,balance,onyx,amethyst,royal,crown,blocked,lifetime,order_count,spent,is_admin,created_at').eq('id', session.user.id).maybeSingle();
       if (r.error) throw r.error;
       if (!r.data) { cache = { user: null, at: Date.now() }; return null; }
       var p = r.data;
-      var u = { id: p.id, name: p.name, balance: p.balance, onyx: p.onyx, amethyst: p.amethyst, royal: p.royal, crown: p.crown, lastBonus: null, lifetime: p.lifetime, orderCount: p.order_count, spent: Number(p.spent), created: Date.parse(p.created_at), isAdmin: !!p.is_admin };
+      var u = { id: p.id, name: p.name, balance: p.balance, onyx: p.onyx, amethyst: p.amethyst, royal: p.royal, crown: p.crown, blocked: !!p.blocked, lastBonus: null, lifetime: p.lifetime, orderCount: p.order_count, spent: Number(p.spent), created: Date.parse(p.created_at), isAdmin: !!p.is_admin };
       try {
         var lb = await sb.from('orders').select('code,bonus').eq('user_id', p.id).not('bonus', 'is', null).order('created_at', { ascending: false }).limit(1);
         if (lb.data && lb.data[0]) u.lastBonus = lb.data[0];
@@ -116,8 +116,11 @@
     },
 
     placeOrder: async function (pointsUsed) {
-      var lines = L.cartLines().map(function (l) { return { id: l.id, qty: l.qty }; });
+      var full = L.cartLines();
+      var lines = full.map(function (l) { return { id: l.id, qty: l.qty }; });
       if (!lines.length) return { ok: false, error: 'Your cart is empty.' };
+      var bad = L.orderProblem(full, await loadUser(false));
+      if (bad) return { ok: false, error: bad };
       try {
         var r = await sb.rpc('place_order', { p_lines: lines, p_points: Math.max(0, Math.floor(pointsUsed || 0)) });
         if (r.error) return { ok: false, error: errMsg(r.error) };
@@ -152,7 +155,15 @@
       if (filter === 'active') q = q.in('status', ['new', 'preparing']);
       var r = await q;
       if (r.error) return { ok: false, error: errMsg(r.error) };
-      return { ok: true, orders: r.data.map(mapOrder) };
+      var b = await sb.rpc('admin_blocked');
+      return { ok: true, orders: r.data.map(mapOrder), blocked: b.error || !b.data ? [] : b.data };
+    },
+    setBlocked: async function (userId, flag) {
+      try {
+        var r = await sb.rpc('set_user_blocked', { p_user: userId, p_blocked: !!flag });
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        return { ok: true, blocked: !!flag };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
     },
     setOrderStatus: async function (id, status) {
       try {

@@ -61,7 +61,7 @@
     getCart: function () { return Object.assign({}, read('cart', {})); },
     setQty: function (id, q) {
       var c = read('cart', {});
-      q = Math.max(0, Math.min(99, Math.floor(q)));
+      q = Math.max(0, Math.min(C.limits.maxPerItem, Math.floor(q)));
       if (q === 0) delete c[id]; else c[id] = q;
       write('cart', c);
       return Store.getCart();
@@ -129,9 +129,23 @@
     },
 
     /* ---------- orders ---------- */
+    /* Why this cart cannot be ordered right now (or null). Shared by the cart screen and both backends. */
+    orderProblem: function (lines, user) {
+      var lim = C.limits, n = 0, sub = 0;
+      if (!lines.length) return 'Your cart is empty.';
+      lines.forEach(function (l) { n += l.qty; sub += l.price * l.qty; });
+      if (!user) return 'Please sign in to place an order.';
+      if (user.blocked) return 'This account cannot place orders. Please talk to the staff.';
+      if (n > lim.maxItems) return 'You can order up to ' + lim.maxItems + ' items at a time.';
+      if (sub > lim.maxTotal) return 'This order is too large. Please keep it under ' + lim.maxTotal + ' SAR or talk to the staff.';
+      return null;
+    },
     placeOrder: async function (pointsUsed) {
       var lines = Store.cartLines();
       if (!lines.length) return { ok: false, error: 'Your cart is empty.' };
+      var cur = read('session', null);
+      var bad = Store.orderProblem(lines, cur ? users().find(function (x) { return x.id === cur; }) : null);
+      if (bad) return { ok: false, error: bad };
       var subtotal = lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0);
       var list = users();
       var uid = read('session', null);
