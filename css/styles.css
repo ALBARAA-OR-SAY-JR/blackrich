@@ -362,3 +362,7 @@ p { margin: 0; }
   .coins-edge:not([hidden]) { display: flex; }
   .coins-l, .coins-r { display: none !important; }
 }
+
+.hc.x, .is-guest .hc { opacity: .62; }
+.coin-total { font-weight: 700; }
+a.coin-total { color: var(--accent); }
