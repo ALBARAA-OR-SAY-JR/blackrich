@@ -77,7 +77,7 @@
   }
 
   /* ---------- Treasure Hour banner ---------- */
-  var cur = null, endsAt = 0, offset = 0, reloadSoon = false;
+  var cur = null, endsAt = 0, offset = 0, reloadSoon = false, lastTx = '';
   /* "14 minutes and 59 seconds", "1 hour 59 minutes and 59 seconds" */
   function fmt(ms) {
     var t = Math.max(0, Math.round(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
@@ -88,7 +88,7 @@
   }
   function setKind(k) {
     if (k === cur) return;
-    cur = k;
+    cur = k; lastTx = '';
     body.className = 'fx-' + (k || 'none') + (body.classList.contains('idle') ? ' idle' : '');
     if (!k) { eventEl.hidden = true; stopFx(); return; }
     var m = MODES[k];
@@ -111,10 +111,10 @@
         if (!reloadSoon) { reloadSoon = true; setTimeout(function () { reloadSoon = false; poll(); }, 700); }
       }
     }
-    timeEl.textContent = fmt(left) + ' remaining';
-    subEl.textContent = MODES[cur].sub;
+    var tx = fmt(left) + ' remaining'; if (tx !== lastTx) { lastTx = tx; timeEl.textContent = tx; }
+    if (subEl.textContent !== MODES[cur].sub) subEl.textContent = MODES[cur].sub;
   }
-  setInterval(updateCountdown, 500);
+  setInterval(updateCountdown, 1000);
 
   function applyBoost(b) {
     if (b && b.kind && MODES[b.kind] && b.ends_at) {
@@ -131,7 +131,7 @@
   var fxRaf = 0, fxKind = null;
   var boltsC = $('#bolts'), sparksC = $('#sparks');
   var bctx = boltsC.getContext('2d'), sctx = sparksC.getContext('2d');
-  var DPR = Math.min(window.devicePixelRatio || 1, 1.5), W = 0, H = 0;
+  var DPR = .5, W = 0, H = 0;   /* the glow does not need sharp pixels: half size = a quarter of the work */
 
   function resize() {
     W = innerWidth; H = innerHeight;
@@ -178,37 +178,43 @@
     }
   }
 
-  var sparks = [];
+  var sparks = [], sprites = {};
+  function sprite(rgb) {
+    if (sprites[rgb]) return sprites[rgb];
+    var c = document.createElement('canvas'); c.width = c.height = 32;
+    var g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(' + rgb + ',.95)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    return (sprites[rgb] = c);
+  }
   function spawnSpark() {
-    var e = Math.floor(Math.random() * 4), t = Math.random(), x, y, vx, vy, sp = .25 + Math.random() * .7;
+    var e = Math.floor(Math.random() * 4), t = Math.random(), x, y, vx, vy, sp = .5 + Math.random() * 1.2;
     if (e === 0) { x = t * W; y = 0; vx = 0; vy = sp; }
     else if (e === 1) { x = W; y = t * H; vx = -sp; vy = 0; }
     else if (e === 2) { x = t * W; y = H; vx = 0; vy = -sp; }
     else { x = 0; y = t * H; vx = sp; vy = 0; }
-    sparks.push({ x: x, y: y, vx: vx + (Math.random() - .5) * .35, vy: vy + (Math.random() - .5) * .35, life: 0, max: 140 + Math.random() * 160, r: 1 + Math.random() * 2.6, ph: Math.random() * 6.28, hue: 196 + Math.random() * 34 });
+    sparks.push({ x: x, y: y, vx: vx + (Math.random() - .5) * .6, vy: vy + (Math.random() - .5) * .6, life: 0, max: 70 + Math.random() * 80, r: 4 + Math.random() * 7, ph: Math.random() * 6.28 });
   }
   function drawSparks() {
     sctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     sctx.clearRect(0, 0, W, H);
     sctx.globalCompositeOperation = 'lighter';
-    while (sparks.length < 90) spawnSpark();
+    var sp = sprite(fxKind === 'infinity' ? '70,150,255' : '255,200,61');
+    while (sparks.length < 40) spawnSpark();
     for (var i = sparks.length - 1; i >= 0; i--) {
       var p = sparks[i]; p.life++; p.x += p.vx; p.y += p.vy;
       if (p.life > p.max) { sparks.splice(i, 1); continue; }
-      var f = Math.sin(Math.PI * p.life / p.max), tw = .6 + .4 * Math.sin(p.life * .15 + p.ph);
+      var f = Math.sin(Math.PI * p.life / p.max), tw = .6 + .4 * Math.sin(p.life * .3 + p.ph);
       sctx.globalAlpha = f * tw;
-      if (fxKind === 'infinity') { var hh = p.hue; sctx.shadowColor = 'hsl(' + hh + ',100%,65%)'; sctx.fillStyle = 'hsl(' + hh + ',100%,82%)'; }
-      else { sctx.shadowColor = '#ffc83d'; sctx.fillStyle = '#ffe9a0'; }
-      sctx.shadowBlur = 10;
-      sctx.beginPath(); sctx.arc(p.x, p.y, p.r, 0, 6.2832); sctx.fill();
+      sctx.drawImage(sp, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
     }
-    sctx.shadowBlur = 0; sctx.globalAlpha = 1; sctx.globalCompositeOperation = 'source-over';
+    sctx.globalAlpha = 1; sctx.globalCompositeOperation = 'source-over';
   }
 
   var last = 0;
   function loop(ts) {
     fxRaf = requestAnimationFrame(loop);
-    if (ts - last < 33) return; last = ts;
+    if (ts - last < 50) return; last = ts;
     if (fxKind === 'super') {
       bctx.setTransform(1, 0, 0, 1, 0, 0);
       bctx.globalCompositeOperation = 'destination-out'; bctx.fillStyle = 'rgba(0,0,0,.38)'; bctx.fillRect(0, 0, boltsC.width, boltsC.height);
