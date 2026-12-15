@@ -424,7 +424,7 @@ a.coin-total { color: var(--accent); }
 .bs-normal { background: linear-gradient(90deg, #5b21b6, #8b3dff, #5b21b6); }
 .bs-super { background: linear-gradient(90deg, #b45309, #f59e0b, #b45309); color: #1a1100; text-shadow: none; }
 .bs-ultimate { background: linear-gradient(90deg, #7a4a05, #e0a30f, #7a4a05); color: #1a1100; }
-.bs-infinity { background: linear-gradient(90deg, #0e7490, #7c3aed, #be4ad6, #0e7490); background-size: 200% 100%; animation: bsShift 6s linear infinite; }
+.bs-infinity { background: linear-gradient(90deg, #1d4ed8, #38bdf8, #2563eb); }
 @keyframes bsShift { to { background-position: 200% 0; } }
 @media (prefers-reduced-motion: reduce) { .boost-strip::after, .bs-infinity { animation: none; } }
 
