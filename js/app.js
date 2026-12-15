@@ -84,14 +84,16 @@
     var a = $('#acctBtn');
     if (state.user) { a.innerHTML = '<span class="ini">' + initial(state.user.name) + '</span>'; a.setAttribute('aria-label', 'My account, ' + state.user.name); }
     else { a.innerHTML = svg('user'); a.setAttribute('aria-label', 'My account, sign in'); }
-    var cl = $('#coinsL'), cr = $('#coinsR'), cb = $('#coinBar');
+    var cl = $('#coinsL'), cr = $('#coinsR'), cb = $('#coinBar'), el = $('#coinsEL'), er = $('#coinsER');
     function chip(n, k, short) { return '<span class="hc" title="' + esc(CN[n].plural) + '" aria-label="' + k[n] + ' ' + esc(CN[n].plural) + '">' + coinIcon(n) + '<b>' + k[n] + '</b>' + (short ? '<span class="cn">' + esc(CN[n].name.replace(' Coin', '')) + '</span>' : '') + '</span>'; }
     if (state.user) {
       var k = coinsOf(state.user);
       cl.hidden = false; cl.innerHTML = chip('onyx', k) + chip('amethyst', k);
       cr.hidden = false; cr.innerHTML = chip('royal', k) + chip('crown', k);
+      el.hidden = false; el.innerHTML = cl.innerHTML;
+      er.hidden = false; er.innerHTML = cr.innerHTML;
       cb.hidden = false; cb.innerHTML = '<div class="container coin-row">' + KINDS.map(function (n) { return chip(n, k, true); }).join('') + '<span class="coin-total">= ' + k.value + ' points</span></div>';
-    } else { [cl, cr, cb].forEach(function (e) { e.hidden = true; e.innerHTML = ''; }); }
+    } else { [cl, cr, cb, el, er].forEach(function (e) { e.hidden = true; e.innerHTML = ''; }); }
     var al = $('#adminLink'); if (al) al.hidden = !(state.user && state.user.isAdmin);
     var r = state.route;
     $$('[data-route]').forEach(function (el) { if (el.dataset.route === r) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); });
