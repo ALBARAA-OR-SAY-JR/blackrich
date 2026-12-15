@@ -334,3 +334,22 @@ p { margin: 0; }
 .drop .pz{font-weight:700}
 .drop .nt{grid-column:2;font-size:.88rem}
 .lucky{color:var(--accent);font-weight:700}
+
+/* ---- coin counters in the header ---- */
+.coins-grp { display: none; align-items: center; gap: 6px; }
+.coins-grp[hidden] { display: none !important; }
+.hc { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px 4px 7px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.hc b { font-variant-numeric: tabular-nums; }
+.hc .cn { color: var(--muted); font-weight: 600; font-size: .82rem; }
+.hc .coin { width: 18px; height: 18px; }
+.coin.ro path { fill: #d946ef; stroke: #86198f; stroke-width: 1.2; stroke-linejoin: round; }
+.coin.cr path { fill: #f5b301; stroke: #92650a; stroke-width: 1.2; stroke-linejoin: round; }
+.coin.cr .f { fill: none; stroke: #fff4c2; stroke-width: 1.2; }
+.coinbar .hc { padding-block: 3px; }
+@media (min-width: 1200px) {
+  .coins-grp:not([hidden]) { display: flex; }
+  .coinbar { display: none !important; }
+}
+.coin-stats .v .coin { width: 28px; height: 28px; }
+
+.nav a { white-space: nowrap; }
