@@ -62,6 +62,27 @@
     return parts.join(' + ');
   }
   function isCloud() { return Store.mode === 'cloud'; }
+  /* Treasure Hours. The chances and lengths are enforced by the database (see MIGRATION-v9.sql); this is only the text. */
+  var BOOST = {
+    normal:   { name: 'Treasure Hour',          mins: 60,  odds: 5,  look: 'a purple glow around the screen' },
+    super:    { name: 'Super Treasure Hour',    mins: 60,  odds: 10, look: 'strong yellow electricity from the sides' },
+    ultimate: { name: 'Ultimate Treasure Hour', mins: 15,  odds: 20, look: 'gold, with a crown on the first letter' },
+    infinity: { name: 'Infinity Treasure Hour', mins: 10,  odds: 30, look: 'colour-shifting, with the infinity sign' }
+  };
+  var BOOST_ORDER = ['normal', 'super', 'ultimate', 'infinity'];
+  function mmss(ms) {
+    var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    function p(v) { return (v < 10 ? '0' : '') + v; }
+    return h ? h + ':' + p(m) + ':' + p(x) : p(m) + ':' + p(x);
+  }
+  /* "14 minutes and 59 seconds", "1 hour 59 minutes and 59 seconds" */
+  function longTime(ms) {
+    var t = Math.max(0, Math.round(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60;
+    function u(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+    if (h) return u(h, 'hour') + ' ' + u(m, 'minute') + ' and ' + u(x, 'second');
+    if (m) return u(m, 'minute') + ' and ' + u(x, 'second');
+    return u(x, 'second');
+  }
   var STATUS = { new: 'Received', preparing: 'Preparing', ready: 'Ready', done: 'Completed', cancelled: 'Cancelled' };
   var STEPS = ['new', 'preparing', 'ready', 'done'];
   function tracker(st) {
@@ -296,7 +317,7 @@
       '<details class="card pad"><summary>When do I get my coins?</summary><p class="muted">As soon as the staff confirm your order. You will also see a message on the site when it happens.</p></details>' +
       '<details class="card pad"><summary>Do I earn coins on the part I paid with points?</summary><p class="muted">No. Coins are earned on the amount you actually pay, after the points discount.</p></details>' +
       '<details class="card pad"><summary>What if my order is cancelled?</summary><p class="muted">Any points you used are returned to you, and no coins are earned for that order.</p></details>' +
-      '<details class="card pad"><summary>Can coins be taken back?</summary><p class="muted">Only if the staff confirmed your order by mistake and then undo it. Your coins and rank always match your confirmed orders.</p></details></div>' +
+      '<details class="card pad"><summary>What is a Treasure Hour?</summary><p class="muted">Now and then we run a Treasure Hour. While one is on, you will see a banner at the top of the site, and every order we confirm has a much better chance to drop Amethyst, Royal and Crown coins: 5% each in a Treasure Hour, 10% each in a Super Treasure Hour, 20% each in an Ultimate Treasure Hour and 30% each in the very rare Infinity Treasure Hour. The draw happens when we confirm your order at the counter.</p></details><details class="card pad"><summary>Can coins be taken back?</summary><p class="muted">Only if the staff confirmed your order by mistake and then undo it. Your coins and rank always match your confirmed orders.</p></details></div>' +
       '<h2 class="h2" style="margin:44px 0 6px">Four kinds of coins</h2><p class="muted" style="margin-bottom:16px">Every coin is worth points, and you can spend them all at checkout. The rarer the coin, the more it is worth.</p><div class="coins-info">' + KINDS.map(function (n) { return '<div class="card pad coin-card">' + coinIcon(n) + '<div><h3>' + esc(CN[n].name) + '</h3><p class="muted">Worth ' + CN[n].value + (CN[n].value === 1 ? ' point.' : ' points.') + (n === 'onyx' ? ' Earned on every order.' : ' Comes from lucky drops.') + '</p></div></div>'; }).join('') + '</div>' +
       '<h2 class="h2" style="margin:44px 0 6px">Lucky drops</h2><p class="muted" style="margin-bottom:16px">Every completed order gets one draw for a bonus, on top of your Onyx Coins.</p><div class="card drops">' + C.drops.map(function (d) { return '<div class="drop"><span class="ch">' + esc(d.chance) + '</span><span class="pz">' + esc(d.prize) + '</span><span class="nt muted">' + esc(d.note) + '</span></div>'; }).join('') + '</div>' +
       '<h2 class="h2" style="margin:44px 0 16px">Levels</h2><div class="levels">' + levels + '</div>' +
@@ -379,6 +400,7 @@
     if (!Store.adminOrders || state.route !== 'admin') return;
     if (Store.adminStats) Store.adminStats().then(function (s) { var e = $('#admStats'); if (e && state.route === 'admin') e.innerHTML = statsHtml(s); });
     var tab = state.adminTab || 'open', box = $('#admList');
+    if (tab === 'boost' && Store.boost) { state.boostAdmin = await Store.boost(true); var bb = $('#boostBox'); if (bb && state.route === 'admin' && (state.adminTab || 'open') === 'boost') bb.innerHTML = boostHtml(state.boostAdmin); return; }
     if (tab === 'menu' || !box) return;
     var r = await Store.adminOrders(tab === 'open' ? 'active' : tab === 'done' ? 'done' : 'all');
     if (state.route !== 'admin' || !$('#admList') || (state.adminTab || 'open') !== tab) return;
@@ -393,6 +415,23 @@
       '<button class="btn sm" type="submit">' + (p ? 'Save' : 'Add item') + '</button>' + (p ? '<button type="button" class="btn ghost sm" data-act="prod-del" data-pid="' + p.id + '" data-name="' + esc(p.name) + '">Delete</button>' : '') + '</div>' +
       '<div class="form-error" role="alert"></div></form>';
   }
+  function boostHtml(b) {
+    var running = (b && b.running) || [], now = Date.now();
+    function runOf(k) { return running.filter(function (r) { return r.kind === k && r.endsAt > now; })[0]; }
+    var cards = BOOST_ORDER.map(function (k) {
+      var m = BOOST[k], r = runOf(k);
+      var len = m.mins === 60 ? '1 hour' : m.mins + ' minutes';
+      return '<div class="card pad bo-card bo-' + k + (r ? ' on' : '') + '"><div class="bo-head"><h3>' + esc(m.name) + '</h3><span class="badge' + (r ? ' st-ready' : '') + '">' + (r ? 'Running' : 'Off') + '</span></div>' +
+        '<p class="muted">Lasts ' + len + '. Every order you confirm has a ' + m.odds + '% chance for each rare coin: Amethyst, Royal and Crown (one prize at most per order). On the orders screen: ' + esc(m.look) + '.</p>' +
+        (r ? '<p class="bo-left"><b data-endsat="' + r.endsAt + '">' + longTime(r.endsAt - now) + '</b> remaining</p>' : '') +
+        '<div class="adm-acts"><button type="button" class="btn sm" data-act="boost-start" data-kind="' + k + '" data-name="' + esc(m.name) + '" data-len="' + len + '" data-odds="' + m.odds + '">' + (r ? 'Restart' : 'Start') + '</button>' +
+        (r ? '<button type="button" class="btn ghost sm" data-act="boost-stop" data-id="' + r.id + '" data-name="' + esc(m.name) + '">Stop</button>' : '') + '</div></div>';
+    }).join('');
+    var any = running.some(function (r) { return r.endsAt > now; });
+    return '<p class="note">Start a Treasure Hour whenever you like, as many times as you like. While one runs, the chance of rare coins goes up for every order you confirm. Open the orders screen on the counter laptop to show the effect and the countdown. If a stronger one starts while another runs, the stronger one counts, and the other carries on after it ends. Without a Treasure Hour the usual small chances apply.</p>' +
+      '<div class="adm-acts" style="margin:6px 0 14px"><a class="btn ghost sm" href="display/" target="_blank" rel="noopener">Open the orders screen</a>' + (any ? '<button type="button" class="btn ghost sm" data-act="boost-stop" data-id="" data-name="every running Treasure Hour">Stop all</button>' : '') + '</div>' +
+      '<div class="bo-grid">' + cards + '</div>';
+  }
   function adminMenu() {
     return '<p class="note">Change a price, rename an item, mark it Featured or Sold out, or add a new one. Changes show on the menu right away. Old orders keep the price they were ordered at. New items use their category photo.</p>' +
       '<h3 class="adm-h">Add a new item</h3>' + prodForm(null) +
@@ -404,12 +443,13 @@
     if (!u || !u.isAdmin) return '<div class="container page-head"><h1>Orders</h1></div><div class="container"><div class="card empty"><h3>Admins only</h3><p>' + (u ? 'This account is not an admin.' : 'Sign in with the admin account to manage orders.') + '</p><a class="btn" href="#account">' + (u ? 'My account' : 'Sign in') + '</a></div></div>';
     var tab = state.adminTab || 'open';
     if (tab === 'menu' && Store.loadProducts) await Store.loadProducts(true);
+    if (tab === 'boost' && Store.boost) state.boostAdmin = await Store.boost(true);
     setTimeout(function () { loadAdmin(); if (adminTimer) clearInterval(adminTimer); adminTimer = setInterval(function () { if (state.route === 'admin') loadAdmin(); }, 15000); }, 0);
     function tb(id, label) { return '<button type="button" class="chip' + (tab === id ? ' on' : '') + '" data-act="adm-tab" data-tab="' + id + '">' + label + '</button>'; }
     return '<div class="container page-head"><h1>Orders</h1><p>New orders show up here every few seconds. Coins are added to the customer only when you mark an order done with your secret code.</p></div>' +
       '<div class="container" style="padding-bottom:60px"><div id="admStats"></div>' +
-      '<div class="chips adm-tabs" role="group" aria-label="Admin sections">' + tb('open', 'Open') + tb('done', 'Confirmed') + tb('all', 'All recent') + tb('menu', 'Menu') + '<button type="button" class="chip" data-act="adm-refresh">Refresh</button><button type="button" class="chip" data-act="alerts-on">Sound and pop-up alerts</button></div>' +
-      (tab === 'menu' ? '<div id="admMenu">' + adminMenu() + '</div>' : '<p class="note" style="margin:12px 0 0">You hear a sound and see a pop-up when a new order arrives, as long as this site is open in a browser tab.</p><div id="admList" class="adm-list" aria-live="polite"><div class="card empty"><p>Loading orders…</p></div></div>') +
+      '<div class="chips adm-tabs" role="group" aria-label="Admin sections">' + tb('open', 'Open') + tb('done', 'Confirmed') + tb('all', 'All recent') + tb('menu', 'Menu') + tb('boost', 'Treasure Hours') + '<button type="button" class="chip" data-act="adm-refresh">Refresh</button><button type="button" class="chip" data-act="alerts-on">Sound and pop-up alerts</button></div>' +
+      (tab === 'menu' ? '<div id="admMenu">' + adminMenu() + '</div>' : tab === 'boost' ? '<div id="boostBox">' + boostHtml(state.boostAdmin) + '</div>' : '<p class="note" style="margin:12px 0 0">You hear a sound and see a pop-up when a new order arrives, as long as this site is open in a browser tab.</p><div id="admList" class="adm-list" aria-live="polite"><div class="card empty"><p>Loading orders…</p></div></div>') +
       '<details class="card pad" style="margin-top:28px"><summary style="cursor:pointer;font-weight:700">Change the secret code</summary><form id="codeForm" style="margin-top:14px;display:grid;gap:10px;max-width:320px"><input name="old" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Current code" aria-label="Current code" required><input name="new" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="New code (4 to 8 digits)" aria-label="New code" required><div class="form-error" id="codeMsg" role="alert"></div><button class="btn sm" type="submit">Save new code</button></form></details></div>';
   };
 
@@ -625,6 +665,19 @@
         toast('Order ' + ur.order.code + ' is unconfirmed. Coins taken back.' + (ur.order.shortfall ? ' The customer had already spent ' + ur.order.shortfall + ' points of them.' : ''));
         await loadAdmin(); pollNew();
         break;
+      case 'boost-start':
+        if (!confirm('Start ' + el.dataset.name + '?\n\nIt lasts ' + el.dataset.len + '. Every order you confirm gets a ' + el.dataset.odds + '% chance for each rare coin (Amethyst, Royal, Crown).')) break;
+        el.disabled = true;
+        var bs = await Store.startBoost(el.dataset.kind);
+        if (!bs.ok) { toast(bs.error); el.disabled = false; break; }
+        state.boostAdmin = bs.boost; toast(el.dataset.name + ' is on'); await render(); refreshStrip();
+        break;
+      case 'boost-stop':
+        el.disabled = true;
+        var bp = await Store.stopBoost(el.dataset.id === '' ? null : el.dataset.id);
+        if (!bp.ok) { toast(bp.error); el.disabled = false; break; }
+        state.boostAdmin = bp.boost; toast('Stopped'); await render(); refreshStrip();
+        break;
       case 'prod-del':
         if (!confirm('Delete "' + el.dataset.name + '" from the menu?\n\nOld orders keep it. You can add it again later.')) break;
         el.disabled = true;
@@ -701,8 +754,31 @@
   window.addEventListener('resize', function () { if (window.innerWidth >= 900 && document.body.classList.contains('nav-open')) setNav(false); });
   window.addEventListener('hashchange', function () { setNav(false); if (route() !== 'account') state.afterAuth = null; render({ nav: true }); });
 
+
+  /* ---------- Treasure Hour strip (everyone sees it while one is running) ---------- */
+  var strip = { val: null, t: 0 };
+  function paintStrip() {
+    var el = $('#boostStrip'); if (!el) return;
+    var b = strip.val, left = b && b.kind ? b.endsAt - Date.now() : 0;
+    if (!b || !b.kind || left <= 0 || !BOOST[b.kind]) { if (!el.hidden) { el.hidden = true; el.className = 'boost-strip'; el.innerHTML = ''; } return; }
+    var m = BOOST[b.kind], cls = 'boost-strip bs-' + b.kind;
+    if (el.hidden || el.className !== cls) {
+      el.className = cls; el.hidden = false;
+      el.innerHTML = '<span class="bs-ic" aria-hidden="true">' + (b.kind === 'ultimate' ? '\u265B' : b.kind === 'infinity' ? '\u221E' : '\u2726') + '</span><span><b>' + esc(m.name) + '</b> is active right now</span><span class="bs-sub">Rare coins drop more often. Order now! Ends in <b class="bs-t"></b></span>';
+    }
+    var t = el.querySelector('.bs-t'); if (t) t.textContent = mmss(left);
+  }
+  async function refreshStrip(force) {
+    if (!Store.boost) return;
+    strip.val = await Store.boost(!!force); paintStrip();
+  }
+  setInterval(paintStrip, 1000);
+  setInterval(function () { document.querySelectorAll('[data-endsat]').forEach(function (e) { e.textContent = longTime(Number(e.dataset.endsat) - Date.now()); }); }, 1000);
+  setInterval(function () { refreshStrip(); }, 20000);
+
   /* ---------- start ---------- */
   applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
   $('#copy').textContent = '© ' + new Date().getFullYear() + ' ' + C.brand + '. All rights reserved.';
   render({ nav: true, focus: false });
+  refreshStrip();
 })();

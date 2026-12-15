@@ -17,7 +17,7 @@
 
   var NET = 'Could not reach the server. Check your connection and try again.';
   var cache = { user: undefined, at: 0 };
-  var prodAt = 0, topAt = 0, topIds = [];
+  var prodAt = 0, topAt = 0, topIds = [], boostAt = 0, boostVal = null;
   function invalidate() { cache.at = 0; }
   function clean(s) { return String(s || '').trim().replace(/\s+/g, ' '); }
 
@@ -42,6 +42,15 @@
       subtotal: Number(r.subtotal), pointsUsed: r.points_used, discount: Number(r.discount), total: Number(r.total),
       earned: r.earned, bonus: r.bonus || null, status: r.status, pending: r.status !== 'done',
       note: r.note || '', tableNo: r.table_no || '', readyAt: r.ready_at ? Date.parse(r.ready_at) : null, shortfall: r.shortfall || 0
+    };
+  }
+  /* Server times are turned into this computer's clock so countdowns are right even if the clock is off. */
+  function parseBoost(d) {
+    var off = d && d.now ? Date.parse(d.now) - Date.now() : 0;
+    return {
+      kind: d && d.kind || null,
+      endsAt: d && d.ends_at ? Date.parse(d.ends_at) - off : 0,
+      running: ((d && d.running) || []).map(function (x) { return { id: x.id, kind: x.kind, endsAt: Date.parse(x.ends_at) - off }; })
     };
   }
   function errMsg(e) {
@@ -235,6 +244,31 @@
         if (!r.error && Array.isArray(r.data)) { topIds = r.data; topAt = Date.now(); }
       } catch (e) { /* the badge is optional */ }
       return topIds;
+    },
+    /* Treasure Hours: boosted lucky-drop chances. Anyone can see which one is running; only the admin can start or stop one. */
+    boost: async function (force) {
+      if (!force && boostAt && Date.now() - boostAt < 15000) return boostVal;
+      try {
+        var r = await sb.rpc('active_boost');
+        if (!r.error && r.data) { boostVal = parseBoost(r.data); boostAt = Date.now(); }
+      } catch (e) { /* the banner is optional */ }
+      return boostVal;
+    },
+    startBoost: async function (kind) {
+      try {
+        var r = await sb.rpc('admin_start_boost', { p_kind: kind });
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        boostVal = parseBoost(r.data); boostAt = Date.now();
+        return { ok: true, boost: boostVal };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+    stopBoost: async function (id) {
+      try {
+        var r = await sb.rpc('admin_stop_boost', { p_id: id == null ? null : Number(id) });
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        boostVal = parseBoost(r.data); boostAt = Date.now();
+        return { ok: true, boost: boostVal };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
     },
     changeAdminCode: async function (oldCode, newCode) {
       try {
