@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLACK &amp; RICH</title>
+<meta name="claude:search" content="BLACK &amp; RICH is a small venue website: browse the menu (PS5 sessions, lughoza, mojito, ice cream), build a cart, order, earn loyalty points, and see a customer leaderboard. It also has a team page, a customer account area and a dark and light theme. Black and purple look, works on phones, tablets and desktops.">
+<meta name="theme-color" content="#0a090c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+<script>
+  /* Apply the saved or system theme before first paint (no flash). */
+  (function () {
+    var t = null;
+    try { t = JSON.parse(localStorage.getItem('br_v1_theme')); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') {
+      t = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+    }
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+</head>
+<body>
+<a class="skip" href="#view" data-act="skip">Skip to content</a>
+
+<header class="site-header">
+  <div class="container bar">
+    <a href="#home" class="brand" aria-label="BLACK &amp; RICH — home"><span>BLACK</span><i>&amp;</i><span>RICH</span></a>
+
+    <nav id="nav" class="nav" aria-label="Main">
+      <a href="#home" data-route="home">Home</a>
+      <a href="#menu" data-route="menu">Menu</a>
+      <a href="#rewards" data-route="rewards">Rewards</a>
+      <a href="#leaderboard" data-route="leaderboard">Leaderboard</a>
+      <a href="#team" data-route="team">Our Team</a>
+      <a href="#admin" data-route="admin" id="adminLink" hidden>Orders (admin)</a>
+    </nav>
+
+    <div class="actions">
+      <button class="icon-btn" type="button" data-act="theme" id="themeBtn" aria-label="Switch to light mode" title="Switch theme"></button>
+      <a href="#account" class="icon-btn acct" id="acctBtn" data-route="account" aria-label="My account" title="My account"></a>
+      <a href="#cart" class="icon-btn" id="cartBtn" data-route="cart" aria-label="Cart, empty" title="Cart"></a>
+      <button class="icon-btn menu-btn" type="button" data-act="nav" id="navBtn" aria-expanded="false" aria-controls="nav" aria-label="Open menu"></button>
+    </div>
+  </div>
+</header>
+
+<main id="view" tabindex="-1" aria-live="polite"></main>
+
+<a href="#cart" class="cart-bar" id="cartBar" hidden></a>
+
+<footer class="site-footer">
+  <div class="container foot">
+    <div>
+      <div class="brand small" aria-hidden="true"><span>BLACK</span><i>&amp;</i><span>RICH</span></div>
+      <p class="muted">Play. Eat. Chill. Repeat.</p>
+    </div>
+    <nav class="foot-nav" aria-label="Footer">
+      <a href="#menu">Menu</a>
+      <a href="#rewards">Rewards</a>
+      <a href="#leaderboard">Leaderboard</a>
+      <a href="#team">Our Team</a>
+      <a href="#account">My Account</a>
+    </nav>
+    <p class="muted copy" id="copy"></p>
+  </div>
+</footer>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="js/store.js"></script>
+<script src="js/store-cloud.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
