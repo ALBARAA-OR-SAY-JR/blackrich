@@ -309,3 +309,28 @@ p { margin: 0; }
 .adm-sum{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .adm-acts{display:flex;gap:10px;flex-wrap:wrap}
 .order .badge{justify-self:start}
+
+/* ---- coins ---- */
+.coinbar{border-top:1px solid var(--border);background:color-mix(in srgb,var(--surface) 70%,transparent)}
+.coin-row{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding-block:7px;font-size:.88rem}
+.coin-chip{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.coin-chip b{font-variant-numeric:tabular-nums;font-size:1rem}
+.coin-chip .cn{color:var(--muted);font-weight:600}
+.coin-total{color:var(--muted);margin-left:auto;font-weight:600}
+.coin{width:20px;height:20px;flex:none;vertical-align:-4px;display:inline-block}
+.coin.on circle{fill:#0a090c;stroke:#a855f7;stroke-width:1.6}
+.coin.on .f{fill:none;stroke:#7e22ce;stroke-width:1.4}
+.coin.am path{fill:#a855f7;stroke:#6b21a8;stroke-width:1.2;stroke-linejoin:round}
+.coin.am .f{fill:none;stroke:#e9d5ff;stroke-width:1;opacity:.85}
+.stat .v .coin{width:26px;height:26px;margin-right:8px;vertical-align:-3px}
+.coins-info{display:grid;gap:14px;grid-template-columns:1fr}
+@media (min-width:640px){.coins-info{grid-template-columns:1fr 1fr}}
+.coin-card{display:flex;align-items:center;gap:16px}
+.coin-card .coin{width:44px;height:44px}
+.drops{padding:6px 18px}
+.drop{display:grid;grid-template-columns:5.2rem 1fr;gap:2px 16px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--border)}
+.drop:last-child{border-bottom:0}
+.drop .ch{font-family:'Playfair Display',serif;font-weight:800;font-size:1.25rem;color:var(--accent)}
+.drop .pz{font-weight:700}
+.drop .nt{grid-column:2;font-size:.88rem}
+.lucky{color:var(--accent);font-weight:700}
