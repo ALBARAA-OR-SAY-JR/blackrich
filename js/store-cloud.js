@@ -1,0 +1,164 @@
+/* BLACK & RICH — Supabase data layer.
+   Replaces the local (this-browser-only) store when a Supabase URL + public key are set in
+   config.js AND the Supabase library loaded. If either is missing the site keeps working in
+   local mode. Prices, totals and points are always calculated on the server (see the SQL
+   functions place_order / set_order_status), never trusted from the browser.
+   Points rule: points for an order are added when the admin marks it Done. Points a customer
+   spends are held at checkout and returned if the order is cancelled. */
+(function () {
+  'use strict';
+  var C = window.BR_CONFIG, L = window.BRStore;
+  if (!C.supabase || !C.supabase.url || !C.supabase.key) return;
+  if (!window.supabase || !window.supabase.createClient) { console.warn('Supabase library not loaded: using local mode.'); return; }
+
+  var sb = window.supabase.createClient(C.supabase.url, C.supabase.key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  });
+
+  var NET = 'Could not reach the server. Check your connection and try again.';
+  var cache = { user: undefined, at: 0 };
+  function invalidate() { cache.at = 0; }
+  function clean(s) { return String(s || '').trim().replace(/\s+/g, ' '); }
+
+  /* Customers sign in with a display name, so each name maps to a private internal email. */
+  async function mkEmail(name) {
+    var key = clean(name).toLowerCase(), hex = '';
+    try {
+      var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('blackrich:' + key));
+      hex = Array.prototype.map.call(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, 40);
+    } catch (e) {
+      new TextEncoder().encode(key).forEach(function (b) { hex += b.toString(16).padStart(2, '0'); });
+      hex = hex.slice(0, 40);
+    }
+    return 'u' + hex + '@blackrich.example';
+  }
+
+  function mapOrder(r) {
+    if (!r) return null;
+    return {
+      id: r.id, code: r.code, date: Date.parse(r.created_at), userId: r.user_id, userName: r.user_name,
+      lines: (r.lines || []).map(function (l) { return { id: l.id, no: l.no, name: l.name, price: Number(l.price), qty: l.qty }; }),
+      subtotal: Number(r.subtotal), pointsUsed: r.points_used, discount: Number(r.discount), total: Number(r.total),
+      earned: r.earned, status: r.status, pending: r.status !== 'done'
+    };
+  }
+  function errMsg(e) {
+    var m = e && e.message ? String(e.message) : '';
+    if (!m || /fetch|network|failed to|load failed/i.test(m)) return NET;
+    return m;
+  }
+
+  async function loadUser(force) {
+    if (!force && cache.at && Date.now() - cache.at < 20000) return cache.user;
+    try {
+      var s = await sb.auth.getSession();
+      var session = s && s.data && s.data.session;
+      if (!session) { cache = { user: null, at: Date.now() }; return null; }
+      var r = await sb.from('profiles').select('id,name,balance,lifetime,order_count,spent,is_admin,created_at').eq('id', session.user.id).maybeSingle();
+      if (r.error) throw r.error;
+      if (!r.data) { cache = { user: null, at: Date.now() }; return null; }
+      var p = r.data;
+      var u = { id: p.id, name: p.name, balance: p.balance, lifetime: p.lifetime, orderCount: p.order_count, spent: Number(p.spent), created: Date.parse(p.created_at), isAdmin: !!p.is_admin };
+      cache = { user: u, at: Date.now() };
+      return u;
+    } catch (e) {
+      return cache.user || null;
+    }
+  }
+
+  var Cloud = {
+    mode: 'cloud',
+
+    currentUser: function (force) { return loadUser(force); },
+
+    signUp: async function (name, password) {
+      name = clean(name);
+      if (name.length < 2 || name.length > 20) return { ok: false, error: 'Choose a name between 2 and 20 characters.' };
+      if (String(password || '').length < 6) return { ok: false, error: 'Password must be at least 6 characters.' };
+      try {
+        var av = await sb.rpc('name_available', { p_name: name });
+        if (av.error) throw av.error;
+        if (av.data === false) return { ok: false, error: 'That name is already taken. Try another one or sign in.' };
+        var r = await sb.auth.signUp({ email: await mkEmail(name), password: password, options: { data: { name: name } } });
+        if (r.error) {
+          if (/already registered/i.test(r.error.message)) return { ok: false, error: 'That name is already taken. Try another one or sign in.' };
+          return { ok: false, error: errMsg(r.error) };
+        }
+        if (!r.data.session) return { ok: false, error: 'Sign-up is set to require email confirmation. Ask the admin to turn that off.' };
+        invalidate();
+        var u = await loadUser(true);
+        return u ? { ok: true, user: u } : { ok: false, error: 'Your account was created but could not be loaded. Please sign in.' };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+
+    signIn: async function (name, password) {
+      name = clean(name);
+      if (!name || !password) return { ok: false, error: 'Enter your name and password.' };
+      try {
+        var r = await sb.auth.signInWithPassword({ email: await mkEmail(name), password: password });
+        if (r.error) {
+          if (/invalid login/i.test(r.error.message)) return { ok: false, error: 'Wrong name or password. Please try again.' };
+          return { ok: false, error: errMsg(r.error) };
+        }
+        invalidate();
+        var u = await loadUser(true);
+        return u ? { ok: true, user: u } : { ok: false, error: 'Could not load your account. Please try again.' };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+
+    signOut: async function () {
+      try { await sb.auth.signOut(); } catch (e) { /* ignore */ }
+      cache = { user: null, at: Date.now() };
+    },
+
+    placeOrder: async function (pointsUsed) {
+      var lines = L.cartLines().map(function (l) { return { id: l.id, qty: l.qty }; });
+      if (!lines.length) return { ok: false, error: 'Your cart is empty.' };
+      try {
+        var r = await sb.rpc('place_order', { p_lines: lines, p_points: Math.max(0, Math.floor(pointsUsed || 0)) });
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        L.clearCart();
+        invalidate();
+        return { ok: true, order: mapOrder(r.data.order) };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+
+    ordersFor: async function (userId) {
+      try {
+        var r = await sb.from('orders').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(30);
+        if (r.error) throw r.error;
+        return r.data.map(mapOrder);
+      } catch (e) { return []; }
+    },
+
+    leaderboard: async function () {
+      try {
+        var r = await sb.rpc('get_leaderboard', { p_limit: 200 });
+        if (r.error) throw r.error;
+        var me = cache.user && cache.user.id;
+        return r.data.map(function (x) {
+          return { rank: Number(x.pos), id: x.is_me && me ? me : 'p' + x.pos, name: x.name, lifetime: x.lifetime, level: L.levelFor(x.lifetime).cur.name };
+        });
+      } catch (e) { return []; }
+    },
+
+    /* ---- admin (the server refuses these for non-admins) ---- */
+    adminOrders: async function (filter) {
+      var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(100);
+      if (filter === 'active') q = q.in('status', ['new', 'preparing']);
+      var r = await q;
+      if (r.error) return { ok: false, error: errMsg(r.error) };
+      return { ok: true, orders: r.data.map(mapOrder) };
+    },
+    setOrderStatus: async function (id, status) {
+      try {
+        var r = await sb.rpc('set_order_status', { p_id: id, p_status: status });
+        invalidate();
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        return { ok: true, order: mapOrder(r.data) };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    }
+  };
+
+  window.BRStore = Object.assign({}, L, Cloud);
+})();
