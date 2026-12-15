@@ -353,3 +353,12 @@ p { margin: 0; }
 .coin-stats .v .coin { width: 28px; height: 28px; }
 
 .nav a { white-space: nowrap; }
+
+/* wide screens: coins sit in the empty space at both edges of the banner */
+.coins-edge { position: absolute; top: 0; height: 68px; }
+.coins-el { left: 24px; }
+.coins-er { right: 24px; }
+@media (min-width: 1440px) {
+  .coins-edge:not([hidden]) { display: flex; }
+  .coins-l, .coins-r { display: none !important; }
+}
