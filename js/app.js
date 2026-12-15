@@ -4,7 +4,7 @@
   var C = window.BR_CONFIG, Store = window.BRStore;
   var view = document.getElementById('view');
   var ROUTES = ['home', 'menu', 'cart', 'rewards', 'leaderboard', 'team', 'account', 'admin'];
-  var state = { user: null, query: '', activeCat: 'all', authTab: 'signin', afterAuth: null, lastOrder: null, redeem: 0, pendingCat: null, token: 0, route: null };
+  var state = { user: null, query: '', activeCat: 'all', authTab: 'signin', afterAuth: null, lastOrder: null, redeem: 0, pendingCat: null, token: 0, route: null, note: '', table: '', adminTab: 'open', top: [] };
 
   /* ---------- helpers ---------- */
   function esc(s) { return String(s).replace(/[&<>"']/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]; }); }
@@ -26,7 +26,7 @@
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function cat(id) { return C.categories.filter(function (c) { return c.id === id; })[0]; }
-  function fromPrice(catId) { return Math.min.apply(null, C.products.filter(function (p) { return p.cat === catId; }).map(function (p) { return p.price; })); }
+  function fromPrice(catId) { var l = C.products.filter(function (p) { return p.cat === catId; }).map(function (p) { return p.price; }); return l.length ? Math.min.apply(null, l) : null; }
   function cartCount() { var c = Store.getCart(), n = 0; for (var k in c) n += c[k]; return n; }
   function cartTotal() { return Store.cartLines().reduce(function (s, l) { return s + l.price * l.qty; }, 0); }
   function dateStr(ts) { try { return new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return new Date(ts).toISOString(); } }
@@ -62,7 +62,16 @@
     return parts.join(' + ');
   }
   function isCloud() { return Store.mode === 'cloud'; }
-  var STATUS = { new: 'Received', preparing: 'Preparing', done: 'Completed', cancelled: 'Cancelled' };
+  var STATUS = { new: 'Received', preparing: 'Preparing', ready: 'Ready', done: 'Completed', cancelled: 'Cancelled' };
+  var STEPS = ['new', 'preparing', 'ready', 'done'];
+  function tracker(st) {
+    if (st === 'cancelled') return '<div class="track-x">This order was cancelled.</div>';
+    var i = STEPS.indexOf(st);
+    return '<ol class="track" aria-label="Order progress">' + STEPS.map(function (x, n) { return '<li class="' + (n < i ? 'past' : n === i ? 'now' : '') + '"><i></i><span>' + STATUS[x] + '</span></li>'; }).join('') + '</ol>';
+  }
+  function badges(p) {
+    return (p.featured ? '<span class="tagp feat">★ Featured</span>' : '') + (state.top.indexOf(p.id) > -1 ? '<span class="tagp top">Most ordered</span>' : '');
+  }
   var adminTimer = null;
 
   /* ---------- theme ---------- */
@@ -117,8 +126,9 @@
       '<button type="button" data-act="inc" data-id="' + id + '" aria-label="Add one ' + nm + '">' + svg('plus') + '</button></div>';
   }
   function ctl(id, q) {
-    if (q > 0) return stepper(id, q);
     var p = C.products.filter(function (x) { return x.id === Number(id); })[0];
+    if (p && p.soldout) return '<span class="soldout">Sold out</span>';
+    if (q > 0) return stepper(id, q);
     return '<button type="button" class="btn sm" data-act="add" data-id="' + id + '" aria-label="Add ' + esc(p.name) + ' to cart">Add</button>';
   }
   function podium(board, meId) {
@@ -151,7 +161,7 @@
   views.home = async function () {
     var board = await Store.leaderboard();
     var cards = C.categories.map(function (c) {
-      return '<button type="button" class="cat-card" data-act="cat-jump" data-cat="' + c.id + '"><div class="photo"><img src="' + c.img + '" alt="' + esc(c.alt) + '" loading="lazy"></div><div class="txt"><h3>' + esc(c.name) + '</h3><p>From ' + sar(fromPrice(c.id)) + '</p></div></button>';
+      return '<button type="button" class="cat-card" data-act="cat-jump" data-cat="' + c.id + '"><div class="photo"><img src="' + c.img + '" alt="' + esc(c.alt) + '" loading="lazy"></div><div class="txt"><h3>' + esc(c.name) + '</h3><p>' + (fromPrice(c.id) === null ? 'Coming soon' : 'From ' + sar(fromPrice(c.id))) + '</p></div></button>';
     }).join('');
     return '' +
       '<section class="hero"><div class="container hero-in"><div>' +
@@ -187,7 +197,7 @@
       out += '<section class="cat" id="cat-' + c.id + '" aria-labelledby="h-' + c.id + '"><div class="photo"><img src="' + c.img + '" alt="' + esc(c.alt) + '" loading="lazy"></div><div><h2 id="h-' + c.id + '">' + esc(c.name) + '</h2><ul class="items">' +
         items.map(function (p) {
           var qty = cart[p.id] || 0;
-          return '<li class="item' + (qty ? ' in-cart' : '') + '" data-pid="' + p.id + '"><span class="no" aria-hidden="true">' + p.no + '</span><h3>' + esc(p.name) + '</h3>' + price(p.price) + '<div class="ctl">' + ctl(p.id, qty) + '</div></li>';
+          return '<li class="item' + (qty ? ' in-cart' : '') + (p.soldout ? ' is-out' : '') + '" data-pid="' + p.id + '"><span class="no" aria-hidden="true">' + p.no + '</span><h3>' + esc(p.name) + badges(p) + '</h3>' + price(p.price) + '<div class="ctl">' + ctl(p.id, qty) + '</div></li>';
         }).join('') + '</ul></div></section>';
     });
     if (!out) out = '<div class="empty"><h3>Nothing matches “' + esc(state.query) + '”</h3><p>Try another word, or clear the search.</p><button type="button" class="btn ghost sm" data-act="clear-search">Clear search</button></div>';
@@ -217,7 +227,9 @@
       '<ul>' + o.lines.map(function (l) { return '<li><span>' + l.qty + ' × ' + esc(l.name) + '</span><span>' + sar(l.price * l.qty) + '</span></li>'; }).join('') +
       (o.discount ? '<li><span>Points discount (' + o.pointsUsed + ' pts)</span><span>− ' + sar(o.discount) + '</span></li>' : '') +
       '<li><strong>Total</strong><strong>' + sar(o.total) + '</strong></li></ul>' +
-      '<p style="margin-bottom:16px"><strong>Show this order number at the counter.</strong></p>' +
+      (o.tableNo ? '<p class="muted" style="margin-bottom:6px">Table: <strong>' + esc(o.tableNo) + '</strong></p>' : '') + (o.note ? '<p class="muted" style="margin-bottom:10px">Your note: ' + esc(o.note) + '</p>' : '') +
+      '<p class="eyebrow" style="margin-top:6px">Order status</p>' + tracker(o.status || 'new') +
+      '<p style="margin:14px 0 16px"><strong>Show this order number at the counter.</strong></p>' +
       (o.userId && u ? (o.pending ? '<div class="earn"><strong>+' + o.earned + ' ' + esc(CN.onyx.plural) + ' coming</strong><div class="muted">They are added to your account when your order is completed, and you get a draw for a lucky drop.' + (o.pointsUsed ? ' ' + o.pointsUsed + ' points were used on this order.' : '') + '</div></div>' : '<div class="earn"><strong>+' + o.earned + ' ' + esc(CN.onyx.plural) + ' earned</strong><div class="muted">New balance: ' + u.balance + ' points</div></div>')
         : '<div class="earn"><strong>No points on this order</strong><div class="muted">You ordered as a guest. <a href="#account" style="color:var(--accent);font-weight:700">Create an account</a> to earn points next time.</div></div>') +
       '<div class="acts"><a class="btn" href="#menu" data-act="order-done">Order more</a><button type="button" class="btn ghost" data-act="order-done">Done</button></div></div></div>';
@@ -239,11 +251,12 @@
     } else {
       pts = '<p class="note" style="margin:12px 0">Orders need an account, so we can give you your coins. <a href="#account" data-act="auth-from-cart" style="color:var(--accent);font-weight:700">Sign in or create one</a> (it takes a few seconds).</p>';
     }
+    var extras = state.user ? '<div class="field"><label for="oTable">Table or seat number <span class="muted">(optional)</span></label><input id="oTable" type="text" maxlength="10" placeholder="e.g. 5" autocomplete="off" value="' + esc(state.table) + '"></div><div class="field"><label for="oNote">Notes for the staff <span class="muted">(optional)</span></label><textarea id="oNote" rows="2" maxlength="200" placeholder="e.g. no sugar, extra spicy, less ice">' + esc(state.note) + '</textarea></div>' : '';
     return '<div class="container page-head"><h1>Your cart</h1></div><div class="container cart-grid"><div class="card">' + lines + '</div>' +
       '<aside class="card pad summary" aria-label="Order summary"><h2 style="font-size:1.3rem;margin-bottom:10px">Summary</h2>' +
       '<div class="sum-row"><span>Subtotal</span><span id="sumSub">' + sar(k.subtotal) + '</span></div>' +
       '<div class="sum-row" id="discRow"' + (k.used ? '' : ' hidden') + '><span>Points discount</span><span class="ok" id="sumDisc">− ' + sar(k.discount) + '</span></div>' +
-      pts +
+      pts + extras +
       '<div class="sum-row total"><span>Total</span><span id="sumTotal">' + sar(k.total) + '</span></div>' +
       (state.user ? '<p class="note" id="sumEarn" style="margin-top:6px">You will earn ' + k.earned + ' ' + esc(CN.onyx.plural) + (isCloud() ? ' when your order is completed, plus a draw for a lucky drop.' : '.') + '</p>' : '') +
       (function () {
@@ -273,7 +286,17 @@
     }).join('');
     return '<div class="container page-head"><h1>Rewards</h1><p>Earn points on every order and use them to save on the next one.</p></div>' +
       '<div class="container" style="padding-bottom:60px">' + top +
-      '<h2 class="h2" style="margin:44px 0 16px">How it works</h2><div class="steps"><div class="card step-card"><div class="n">1</div><h3>Order</h3><p>Place an order while signed in to your account.</p></div><div class="card step-card"><div class="n">2</div><h3>Earn</h3><p>1 ' + esc(CN.onyx.name) + ' (1 point) for every 1 ' + C.currency + ' you pay, once the order is completed.</p></div><div class="card step-card"><div class="n">3</div><h3>Redeem</h3><p>' + rate + ' points = 1 ' + C.currency + ' off. Choose how many to use in your cart.</p></div></div>' +
+      '<h2 class="h2" style="margin:44px 0 6px">How to earn coins</h2><p class="muted" style="margin-bottom:16px">Four easy steps. Coins are never given before the staff confirm your order, so nobody can cheat the system.</p>' +
+      '<div class="steps four"><div class="card step-card"><div class="n">1</div><h3>Create an account</h3><p>Pick a name and a password. It is free and takes a few seconds.</p></div>' +
+      '<div class="card step-card"><div class="n">2</div><h3>Place an order</h3><p>Add items to your cart while signed in, then press Place order. You can add your table number and a note.</p></div>' +
+      '<div class="card step-card"><div class="n">3</div><h3>Pay and collect</h3><p>Pay at the counter. When the staff confirm your order it is marked Completed.</p></div>' +
+      '<div class="card step-card"><div class="n">4</div><h3>Get your coins</h3><p>You get 1 ' + esc(CN.onyx.name) + ' (1 point) for every 1 ' + C.currency + ' you paid, plus one draw for a lucky drop.</p></div></div>' +
+      '<div class="card pad" style="margin-top:14px"><strong>Spending coins:</strong> <span class="muted">' + rate + ' points = 1 ' + C.currency + ' off. Choose how many points to use in your cart before you place the order.</span></div>' +
+      '<h2 class="h2" style="margin:44px 0 12px">Good to know</h2><div class="faq">' +
+      '<details class="card pad"><summary>When do I get my coins?</summary><p class="muted">As soon as the staff confirm your order. You will also see a message on the site when it happens.</p></details>' +
+      '<details class="card pad"><summary>Do I earn coins on the part I paid with points?</summary><p class="muted">No. Coins are earned on the amount you actually pay, after the points discount.</p></details>' +
+      '<details class="card pad"><summary>What if my order is cancelled?</summary><p class="muted">Any points you used are returned to you, and no coins are earned for that order.</p></details>' +
+      '<details class="card pad"><summary>Can coins be taken back?</summary><p class="muted">Only if the staff confirmed your order by mistake and then undo it. Your coins and rank always match your confirmed orders.</p></details></div>' +
       '<h2 class="h2" style="margin:44px 0 6px">Four kinds of coins</h2><p class="muted" style="margin-bottom:16px">Every coin is worth points, and you can spend them all at checkout. The rarer the coin, the more it is worth.</p><div class="coins-info">' + KINDS.map(function (n) { return '<div class="card pad coin-card">' + coinIcon(n) + '<div><h3>' + esc(CN[n].name) + '</h3><p class="muted">Worth ' + CN[n].value + (CN[n].value === 1 ? ' point.' : ' points.') + (n === 'onyx' ? ' Earned on every order.' : ' Comes from lucky drops.') + '</p></div></div>'; }).join('') + '</div>' +
       '<h2 class="h2" style="margin:44px 0 6px">Lucky drops</h2><p class="muted" style="margin-bottom:16px">Every completed order gets one draw for a bonus, on top of your Onyx Coins.</p><div class="card drops">' + C.drops.map(function (d) { return '<div class="drop"><span class="ch">' + esc(d.chance) + '</span><span class="pz">' + esc(d.prize) + '</span><span class="nt muted">' + esc(d.note) + '</span></div>'; }).join('') + '</div>' +
       '<h2 class="h2" style="margin:44px 0 16px">Levels</h2><div class="levels">' + levels + '</div>' +
@@ -319,45 +342,74 @@
       '<div style="margin-top:14px">' + levelBlock(u.lifetime) + '</div>' +
       '<h2 class="h2" style="margin:40px 0 4px;font-size:1.6rem">Order history</h2>' +
       (orders.length ? '<div class="orders">' + orders.map(function (o) {
-        return '<div class="card order"><span class="code">' + esc(o.code) + '</span><span>' + price(o.total) + '</span>' + (o.status ? '<span class="badge st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span>' : '') + '<span class="ds">' + esc(dateStr(o.date)) + ' · ' + o.lines.map(function (l) { return l.qty + '× ' + esc(l.name); }).join(', ') + (o.earned ? ' · ' + (o.status && o.status !== 'done' ? (o.status === 'cancelled' ? '' : o.earned + ' ' + esc(CN.onyx.plural) + ' on completion') : '+' + o.earned + ' ' + esc(CN.onyx.plural)) : '') + (o.bonus ? ' · <span class="lucky">Lucky drop: ' + esc(bonusText(o.bonus)) + '</span>' : '') + '</span><button type="button" class="btn ghost sm" data-act="reorder" data-code="' + esc(o.code) + '">Order again</button></div>';
+        return '<div class="card order"><span class="code">' + esc(o.code) + '</span><span>' + price(o.total) + '</span>' + (o.status ? '<span class="badge st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span>' : '') + '<span class="ds">' + esc(dateStr(o.date)) + ' · ' + o.lines.map(function (l) { return l.qty + '× ' + esc(l.name); }).join(', ') + (o.earned ? ' · ' + (o.status && o.status !== 'done' ? (o.status === 'cancelled' ? '' : o.earned + ' ' + esc(CN.onyx.plural) + ' on completion') : '+' + o.earned + ' ' + esc(CN.onyx.plural)) : '') + (o.bonus ? ' · <span class="lucky">Lucky drop: ' + esc(bonusText(o.bonus)) + '</span>' : '') + '</span>' + (o.tableNo ? '<span class="ds">Table ' + esc(o.tableNo) + (o.note ? ' · Note: ' + esc(o.note) : '') + '</span>' : (o.note ? '<span class="ds">Note: ' + esc(o.note) + '</span>' : '')) + (o.status === 'new' || o.status === 'preparing' || o.status === 'ready' ? '<div class="ds">' + tracker(o.status) + '</div>' : '') + '<button type="button" class="btn ghost sm" data-act="reorder" data-code="' + esc(o.code) + '">Order again</button></div>';
       }).join('') + '</div>' : '<div class="card empty" style="margin-top:14px"><h3>No orders yet</h3><p>Your orders will show up here.</p><a class="btn" href="#menu">Browse the menu</a></div>') + '</div>';
   };
 
-  /* --- admin (orders) --- */
-  function adminList(list, blocked) {
+  /* --- admin (orders, menu, numbers) --- */
+  function adminList(list, blocked, tab) {
     blocked = blocked || [];
-    if (!list.length) return '<div class="card empty"><h3>No orders to show</h3><p>New orders appear here automatically.</p></div>';
-    return list.map(function (o) {
-      var open = o.status === 'new' || o.status === 'preparing';
-      var btns = '';
-      if (o.status === 'new') btns += '<button type="button" class="btn sm" data-act="ord" data-id="' + o.id + '" data-st="preparing">Start preparing</button>';
+    if (!list.length) return '<div class="card empty"><h3>' + (tab === 'done' ? 'No confirmed orders yet' : 'No orders to show') + '</h3><p>' + (tab === 'done' ? 'Orders you confirm with the secret code show up here.' : 'New orders appear here automatically.') + '</p></div>';
+    return (tab === 'done' ? '<p class="note">Confirmed by mistake? Press Unconfirm. The coins from that order are taken back from the customer and the order goes back to Ready. You can confirm it again later with your secret code.</p>' : '') + list.map(function (o) {
+      var st = o.status, open = st === 'new' || st === 'preparing' || st === 'ready';
       var who = esc(o.userName || 'Guest'), ex = ' data-code="' + esc(o.code) + '" data-who="' + who + '" data-total="' + num(o.total) + '"';
+      var btns = '';
+      if (st === 'new') btns += '<button type="button" class="btn sm" data-act="ord" data-id="' + o.id + '" data-st="preparing">Start preparing</button>';
+      if (st === 'new' || st === 'preparing') btns += '<button type="button" class="btn sm" data-act="ord" data-id="' + o.id + '" data-st="ready">Mark ready</button>';
       if (open) btns += '<button type="button" class="btn sm" data-act="ord" data-id="' + o.id + '" data-st="done"' + ex + '>Mark done</button><button type="button" class="btn ghost sm" data-act="ord" data-id="' + o.id + '" data-st="cancelled"' + ex + '>Cancel</button>';
+      if (st === 'done') btns += '<button type="button" class="btn ghost sm" data-act="unconfirm" data-id="' + o.id + '"' + ex + '>Unconfirm</button>';
       var isBlocked = o.userId && blocked.indexOf(o.userId) > -1;
       if (o.userId) btns += '<button type="button" class="btn ghost sm" data-act="block" data-uid="' + esc(o.userId) + '" data-flag="' + (isBlocked ? '0' : '1') + '" data-who="' + who + '">' + (isBlocked ? 'Unblock customer' : 'Block customer') + '</button>';
-      return '<div class="card pad adm-order"><div class="adm-top"><span class="code">' + esc(o.code) + '</span><span class="badge st-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + '</span><span class="muted">' + esc(dateStr(o.date)) + '</span></div>' +
-        '<div class="adm-who"><strong>' + esc(o.userName || 'Guest') + '</strong>' + (o.userId ? '' : ' <span class="muted">(no account)</span>') + (o.userId && blocked.indexOf(o.userId) > -1 ? ' <span class="badge st-cancelled">Blocked</span>' : '') + '</div>' +
+      return '<div class="card pad adm-order"><div class="adm-top"><span class="code">' + esc(o.code) + '</span><span class="badge st-' + esc(st) + '">' + esc(STATUS[st] || st) + '</span>' + (o.tableNo ? '<span class="tbl">Table ' + esc(o.tableNo) + '</span>' : '') + '<span class="muted">' + esc(dateStr(o.date)) + '</span></div>' +
+        '<div class="adm-who"><strong>' + esc(o.userName || 'Guest') + '</strong>' + (o.userId ? '' : ' <span class="muted">(no account)</span>') + (isBlocked ? ' <span class="badge st-cancelled">Blocked</span>' : '') + '</div>' +
         '<ul class="adm-lines">' + o.lines.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' +
-        '<div class="adm-sum"><span>Total ' + price(o.total) + (o.discount ? ' <span class="muted">(after ' + o.pointsUsed + ' pts)</span>' : '') + '</span>' + (o.userId ? '<span class="muted">' + (o.bonus ? 'Lucky drop: ' + esc(bonusText(o.bonus)) : (o.status === 'done' ? o.earned + ' ' + esc(CN.onyx.plural) + ' given' : o.earned + ' ' + esc(CN.onyx.plural) + ' on completion')) + '</span>' : '') + '</div>' +
+        (o.note ? '<p class="adm-note"><b>Note:</b> ' + esc(o.note) + '</p>' : '') +
+        '<div class="adm-sum"><span>Total ' + price(o.total) + (o.discount ? ' <span class="muted">(after ' + o.pointsUsed + ' pts)</span>' : '') + '</span>' + (o.userId ? '<span class="muted">' + (o.bonus ? 'Lucky drop: ' + esc(bonusText(o.bonus)) : (st === 'done' ? o.earned + ' ' + esc(CN.onyx.plural) + ' given' : (st === 'cancelled' ? 'No coins' : o.earned + ' ' + esc(CN.onyx.plural) + ' on completion'))) + '</span>' : '') + '</div>' +
         (btns ? '<div class="adm-acts">' + btns + '</div>' : '') + '</div>';
     }).join('');
   }
+  function statsHtml(s) {
+    if (!s) return '';
+    function c(v, l) { return '<div class="card stat"><div class="v">' + v + '</div><div class="l">' + l + '</div></div>'; }
+    var top = (s.top_today || []).map(function (t) { return esc(t.name) + ' × ' + t.qty; }).join(' · ');
+    return '<div class="stats adm-stats">' + c(s.orders_today, 'Orders today') + c(s.open_now, 'Open now') + c(sar(Number(s.sales_today)), 'Sales today (confirmed)') + c(s.points_today, 'Onyx Coins given today') + '</div>' +
+      '<p class="note" style="margin:8px 0 0">' + s.customers + ' customers · ' + s.done_today + ' confirmed and ' + s.cancelled_today + ' cancelled today' + (top ? ' · Top today: ' + top : '') + '</p>';
+  }
   async function loadAdmin() {
-    var box = $('#admList'); if (!box || !Store.adminOrders) return;
-    var r = await Store.adminOrders(state.adminFilter || 'active');
-    if (state.route !== 'admin' || !$('#admList')) return;
+    if (!Store.adminOrders || state.route !== 'admin') return;
+    if (Store.adminStats) Store.adminStats().then(function (s) { var e = $('#admStats'); if (e && state.route === 'admin') e.innerHTML = statsHtml(s); });
+    var tab = state.adminTab || 'open', box = $('#admList');
+    if (tab === 'menu' || !box) return;
+    var r = await Store.adminOrders(tab === 'open' ? 'active' : tab === 'done' ? 'done' : 'all');
+    if (state.route !== 'admin' || !$('#admList') || (state.adminTab || 'open') !== tab) return;
     if (r.ok) state.blocked = r.blocked || [];
-    box.innerHTML = r.ok ? adminList(r.orders, state.blocked) : '<div class="card empty"><h3>Could not load orders</h3><p>' + esc(r.error) + '</p></div>';
+    $('#admList').innerHTML = r.ok ? adminList(r.orders, state.blocked, tab) : '<div class="card empty"><h3>Could not load orders</h3><p>' + esc(r.error) + '</p></div>';
+  }
+  function prodForm(p) {
+    var opts = C.categories.map(function (c) { return '<option value="' + c.id + '"' + (p && p.cat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('');
+    return '<form class="card pad prod-form" data-pid="' + (p ? p.id : '') + '" novalidate>' +
+      '<div class="pf-row"><input name="name" type="text" maxlength="60" placeholder="Item name" aria-label="Item name" value="' + (p ? esc(p.name) : '') + '" required><input name="price" type="number" min="0" max="300" step="0.5" inputmode="decimal" placeholder="Price" aria-label="Price in ' + C.currency + '" value="' + (p ? p.price : '') + '" required><select name="cat" aria-label="Category">' + opts + '</select></div>' +
+      '<div class="pf-row"><label class="chk"><input type="checkbox" name="featured"' + (p && p.featured ? ' checked' : '') + '> Featured</label><label class="chk"><input type="checkbox" name="soldout"' + (p && p.soldout ? ' checked' : '') + '> Sold out</label>' +
+      '<button class="btn sm" type="submit">' + (p ? 'Save' : 'Add item') + '</button>' + (p ? '<button type="button" class="btn ghost sm" data-act="prod-del" data-pid="' + p.id + '" data-name="' + esc(p.name) + '">Delete</button>' : '') + '</div>' +
+      '<div class="form-error" role="alert"></div></form>';
+  }
+  function adminMenu() {
+    return '<p class="note">Change a price, rename an item, mark it Featured or Sold out, or add a new one. Changes show on the menu right away. Old orders keep the price they were ordered at. New items use their category photo.</p>' +
+      '<h3 class="adm-h">Add a new item</h3>' + prodForm(null) +
+      '<h3 class="adm-h">Current menu</h3><div class="adm-list">' + C.products.map(prodForm).join('') + '</div>';
   }
   views.admin = async function () {
     var u = state.user;
     if (!isCloud()) return '<div class="container page-head"><h1>Orders</h1></div><div class="container"><div class="card empty"><h3>Admin tools need the online database</h3><p>This copy is running in local mode.</p></div></div>';
     if (!u || !u.isAdmin) return '<div class="container page-head"><h1>Orders</h1></div><div class="container"><div class="card empty"><h3>Admins only</h3><p>' + (u ? 'This account is not an admin.' : 'Sign in with the admin account to manage orders.') + '</p><a class="btn" href="#account">' + (u ? 'My account' : 'Sign in') + '</a></div></div>';
-    var f = state.adminFilter || 'active';
+    var tab = state.adminTab || 'open';
+    if (tab === 'menu' && Store.loadProducts) await Store.loadProducts(true);
     setTimeout(function () { loadAdmin(); if (adminTimer) clearInterval(adminTimer); adminTimer = setInterval(function () { if (state.route === 'admin') loadAdmin(); }, 15000); }, 0);
-    return '<div class="container page-head"><h1>Orders</h1><p>New orders show up here every few seconds. Points are added to the customer when you mark an order done.</p></div>' +
-      '<div class="container" style="padding-bottom:60px"><p class="note" style="margin-bottom:12px">You hear a sound and see a pop-up when a new order arrives, as long as this site is open in a browser tab.</p><div class="chips" role="group" aria-label="Filter orders"><button type="button" class="chip' + (f === 'active' ? ' on' : '') + '" data-act="adm-filter" data-f="active">Open</button><button type="button" class="chip' + (f === 'all' ? ' on' : '') + '" data-act="adm-filter" data-f="all">All recent</button><button type="button" class="chip" data-act="adm-refresh">Refresh</button><button type="button" class="chip" data-act="alerts-on">Turn on sound and pop-up alerts</button></div>' +
-      '<div id="admList" class="adm-list" aria-live="polite"><div class="card empty"><p>Loading orders…</p></div></div>' +
+    function tb(id, label) { return '<button type="button" class="chip' + (tab === id ? ' on' : '') + '" data-act="adm-tab" data-tab="' + id + '">' + label + '</button>'; }
+    return '<div class="container page-head"><h1>Orders</h1><p>New orders show up here every few seconds. Coins are added to the customer only when you mark an order done with your secret code.</p></div>' +
+      '<div class="container" style="padding-bottom:60px"><div id="admStats"></div>' +
+      '<div class="chips adm-tabs" role="group" aria-label="Admin sections">' + tb('open', 'Open') + tb('done', 'Confirmed') + tb('all', 'All recent') + tb('menu', 'Menu') + '<button type="button" class="chip" data-act="adm-refresh">Refresh</button><button type="button" class="chip" data-act="alerts-on">Sound and pop-up alerts</button></div>' +
+      (tab === 'menu' ? '<div id="admMenu">' + adminMenu() + '</div>' : '<p class="note" style="margin:12px 0 0">You hear a sound and see a pop-up when a new order arrives, as long as this site is open in a browser tab.</p><div id="admList" class="adm-list" aria-live="polite"><div class="card empty"><p>Loading orders…</p></div></div>') +
       '<details class="card pad" style="margin-top:28px"><summary style="cursor:pointer;font-weight:700">Change the secret code</summary><form id="codeForm" style="margin-top:14px;display:grid;gap:10px;max-width:320px"><input name="old" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Current code" aria-label="Current code" required><input name="new" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="New code (4 to 8 digits)" aria-label="New code" required><div class="form-error" id="codeMsg" role="alert"></div><button class="btn sm" type="submit">Save new code</button></form></details></div>';
   };
 
@@ -394,7 +446,7 @@
     try { watch.ctx = watch.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (watch.ctx.state === 'suspended') watch.ctx.resume(); } catch (e) {}
     return watch.ctx;
   }
-  document.addEventListener('click', function () { if (state.user && state.user.isAdmin) audio(); });
+  document.addEventListener('click', function () { if (state.user) audio(); });
   function beep() {
     var ctx = audio(); if (!ctx) return;
     try {
@@ -433,6 +485,38 @@
     if (!on && watch.timer) { clearInterval(watch.timer); watch.timer = null; watch.seen = null; setOrderBadge(0); }
   }
 
+  /* ---------- order progress for customers (works while the site is open) ---------- */
+  var mine = { timer: null, seen: null };
+  async function pollMine() {
+    if (!state.user || state.user.isAdmin || !isCloud()) return;
+    var list = await Store.ordersFor(state.user.id);
+    if (!list || !list.length && mine.seen) return;
+    mine.seen = mine.seen || {};
+    var changed = false;
+    list.forEach(function (o) {
+      var prev = mine.seen[o.id];
+      if (prev !== undefined && prev !== o.status) {
+        changed = true;
+        if (prev === 'done' && o.status !== 'cancelled') toast('Order ' + o.code + ' was reopened by the staff.');
+        else if (o.status === 'ready') { toast('Your order ' + o.code + ' is ready! Come and get it.'); beep(); }
+        else if (o.status === 'preparing') toast('Your order ' + o.code + ' is being prepared.');
+        else if (o.status === 'done') toast('Order ' + o.code + ' is complete. Your coins were added.');
+        else if (o.status === 'cancelled') toast('Order ' + o.code + ' was cancelled.');
+        if (state.lastOrder && state.lastOrder.id === o.id) { state.lastOrder.status = o.status; state.lastOrder.pending = o.status !== 'done'; state.lastOrder.earned = o.earned; }
+      }
+      mine.seen[o.id] = o.status;
+    });
+    if (changed) {
+      state.user = await Store.currentUser(true); updateChrome();
+      if (state.route === 'account' || state.route === 'cart') await render();
+    }
+  }
+  function watchMine() {
+    var on = !!(state.user && !state.user.isAdmin && isCloud());
+    if (on && !mine.timer) { pollMine(); mine.timer = setInterval(pollMine, 15000); }
+    if (!on && mine.timer) { clearInterval(mine.timer); mine.timer = null; mine.seen = null; }
+  }
+
   /* ---------- render ---------- */
   async function render(opts) {
     opts = opts || {};
@@ -441,6 +525,8 @@
     state.user = await Store.currentUser(!!opts.nav);
     if (state.route !== 'admin' && adminTimer) { clearInterval(adminTimer); adminTimer = null; }
     luckyNotice();
+    if (Store.loadProducts && state.route !== 'admin') await Store.loadProducts();
+    if (Store.topItems && (state.route === 'menu' || state.route === 'home')) state.top = await Store.topItems() || [];
     var html = await views[state.route]();
     if (token !== state.token) return;
     view.innerHTML = html;
@@ -452,6 +538,7 @@
     }
     updateChrome();
     watchAdmin();
+    watchMine();
   }
   function scrollToCat(id) {
     state.activeCat = id;
@@ -503,15 +590,15 @@
       case 'checkout':
         if (!state.user) { toast('Please sign in to place an order'); location.hash = '#account'; break; }
         el.disabled = true;
-        var r = await Store.placeOrder(state.redeem);
+        var r = await Store.placeOrder(state.redeem, { note: state.note, table: state.table });
         if (!r.ok) { toast(r.error); el.disabled = false; break; }
-        state.lastOrder = r.order; state.redeem = 0; window.scrollTo({ top: 0, behavior: 'instant' }); await render(); view.focus({ preventScroll: true });
+        state.lastOrder = r.order; state.redeem = 0; state.note = ''; state.table = ''; if (r.order && r.order.id != null) { mine.seen = mine.seen || {}; mine.seen[r.order.id] = r.order.status; } window.scrollTo({ top: 0, behavior: 'instant' }); await render(); view.focus({ preventScroll: true });
         break;
       case 'order-done': state.lastOrder = null; if (el.tagName !== 'A') await render(); break;
       case 'auth-from-cart': state.afterAuth = 'cart'; break;
       case 'auth-tab': state.authTab = el.dataset.tab; await render(); break;
       case 'signout': await Store.signOut(); state.user = null; state.redeem = 0; state.authTab = 'signin'; toast('Signed out'); await render(); break;
-      case 'adm-filter': state.adminFilter = el.dataset.f; await render(); break;
+      case 'adm-tab': state.adminTab = el.dataset.tab; await render(); break;
       case 'adm-refresh': await loadAdmin(); toast('Orders refreshed'); break;
       case 'ord':
         var st = el.dataset.st, ar;
@@ -529,6 +616,21 @@
         } else { el.disabled = true; ar = await Store.setOrderStatus(Number(id), st); }
         if (!ar.ok) { toast(ar.error); el.disabled = false; break; }
         toast('Order ' + ar.order.code + ': ' + (STATUS[ar.order.status] || ar.order.status) + (ar.order.bonus ? '. Lucky drop: ' + bonusText(ar.order.bonus) + '!' : '')); await loadAdmin(); pollNew();
+        break;
+      case 'unconfirm':
+        if (!confirm('Unconfirm ' + el.dataset.code + ' (' + el.dataset.who + ', ' + el.dataset.total + ' SAR)?\n\nThe coins from this order are taken back from the customer and the order goes back to Ready. You can confirm it again later with your secret code.')) break;
+        el.disabled = true;
+        var ur = await Store.unconfirmOrder(Number(id));
+        if (!ur.ok) { toast(ur.error); el.disabled = false; break; }
+        toast('Order ' + ur.order.code + ' is unconfirmed. Coins taken back.' + (ur.order.shortfall ? ' The customer had already spent ' + ur.order.shortfall + ' points of them.' : ''));
+        await loadAdmin(); pollNew();
+        break;
+      case 'prod-del':
+        if (!confirm('Delete "' + el.dataset.name + '" from the menu?\n\nOld orders keep it. You can add it again later.')) break;
+        el.disabled = true;
+        var dr = await Store.deleteProduct(el.dataset.pid);
+        if (!dr.ok) { toast(dr.error); el.disabled = false; break; }
+        toast('Deleted ' + el.dataset.name); await render();
         break;
       case 'alerts-on':
         audio(); beep();
@@ -552,6 +654,8 @@
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.id === 'q') { state.query = t.value; $('#menuSections').innerHTML = sectionsHtml(); }
+    else if (t.id === 'oNote') state.note = t.value;
+    else if (t.id === 'oTable') state.table = t.value;
     else if (t.id === 'redeemRange') { state.redeem = Number(t.value); refreshSummary(); }
     else if (t.id === 'calcIn') {
       var v = Math.max(0, parseFloat(t.value) || 0), p = Math.floor(v * C.points.earnPerSar);
@@ -566,6 +670,20 @@
       var cr = await Store.changeAdminCode(cf.old.value, cf.new.value);
       if (!cr.ok) { msg.textContent = cr.error; return; }
       cf.reset(); toast('Secret code changed'); return;
+    }
+    if (e.target.classList && e.target.classList.contains('prod-form')) {
+      e.preventDefault();
+      var pf = e.target, perr = pf.querySelector('.form-error'), pbtn = pf.querySelector('button[type=submit]'), nm = pf.name.value.trim(), pr = parseFloat(pf.price.value);
+      perr.textContent = '';
+      if (!nm) { perr.textContent = 'Enter a name.'; pf.name.focus(); return; }
+      if (!isFinite(pr) || pr < 0 || pr > 300) { perr.textContent = 'Enter a price between 0 and 300.'; pf.price.focus(); return; }
+      pbtn.disabled = true;
+      var sr = await Store.saveProduct({ id: pf.dataset.pid || null, name: nm, price: pr, cat: pf.cat.value, featured: pf.featured.checked, soldout: pf.soldout.checked });
+      pbtn.disabled = false;
+      if (!sr.ok) { perr.textContent = sr.error; return; }
+      toast(pf.dataset.pid ? 'Saved ' + nm : 'Added ' + nm);
+      await render();
+      return;
     }
     if (e.target.id !== 'authForm') return;
     e.preventDefault();

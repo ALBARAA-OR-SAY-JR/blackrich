@@ -71,7 +71,7 @@
       var c = read('cart', {}), out = [];
       Object.keys(c).forEach(function (id) {
         var p = product(id);
-        if (p && c[id] > 0) out.push({ id: p.id, no: p.no, name: p.name, price: p.price, qty: c[id] });
+        if (p && c[id] > 0) out.push({ id: p.id, no: p.no, name: p.name, price: p.price, qty: c[id], soldout: !!p.soldout });
       });
       return out;
     },
@@ -134,6 +134,8 @@
       var lim = C.limits, n = 0, sub = 0;
       if (!lines.length) return 'Your cart is empty.';
       lines.forEach(function (l) { n += l.qty; sub += l.price * l.qty; });
+      var so = lines.filter(function (l) { return l.soldout; })[0];
+      if (so) return so.name + ' is sold out right now. Please remove it from your cart.';
       if (!user) return 'Please sign in to place an order.';
       if (user.blocked) return 'This account cannot place orders. Please talk to the staff.';
       if (n > lim.maxItems) return 'You can order up to ' + lim.maxItems + ' items at a time.';

@@ -17,6 +17,7 @@
 
   var NET = 'Could not reach the server. Check your connection and try again.';
   var cache = { user: undefined, at: 0 };
+  var prodAt = 0, topAt = 0, topIds = [];
   function invalidate() { cache.at = 0; }
   function clean(s) { return String(s || '').trim().replace(/\s+/g, ' '); }
 
@@ -39,7 +40,8 @@
       id: r.id, code: r.code, date: Date.parse(r.created_at), userId: r.user_id, userName: r.user_name,
       lines: (r.lines || []).map(function (l) { return { id: l.id, no: l.no, name: l.name, price: Number(l.price), qty: l.qty }; }),
       subtotal: Number(r.subtotal), pointsUsed: r.points_used, discount: Number(r.discount), total: Number(r.total),
-      earned: r.earned, bonus: r.bonus || null, status: r.status, pending: r.status !== 'done'
+      earned: r.earned, bonus: r.bonus || null, status: r.status, pending: r.status !== 'done',
+      note: r.note || '', tableNo: r.table_no || '', readyAt: r.ready_at ? Date.parse(r.ready_at) : null, shortfall: r.shortfall || 0
     };
   }
   function errMsg(e) {
@@ -115,14 +117,15 @@
       cache = { user: null, at: Date.now() };
     },
 
-    placeOrder: async function (pointsUsed) {
+    placeOrder: async function (pointsUsed, extra) {
+      extra = extra || {};
       var full = L.cartLines();
       var lines = full.map(function (l) { return { id: l.id, qty: l.qty }; });
       if (!lines.length) return { ok: false, error: 'Your cart is empty.' };
       var bad = L.orderProblem(full, await loadUser(false));
       if (bad) return { ok: false, error: bad };
       try {
-        var r = await sb.rpc('place_order', { p_lines: lines, p_points: Math.max(0, Math.floor(pointsUsed || 0)) });
+        var r = await sb.rpc('place_order', { p_lines: lines, p_points: Math.max(0, Math.floor(pointsUsed || 0)), p_note: clean(extra.note).slice(0, 200) || null, p_table: clean(extra.table).slice(0, 10) || null });
         if (r.error) return { ok: false, error: errMsg(r.error) };
         L.clearCart();
         invalidate();
@@ -152,7 +155,8 @@
     /* ---- admin (the server refuses these for non-admins) ---- */
     adminOrders: async function (filter) {
       var q = sb.from('orders').select('*').order('created_at', { ascending: false }).limit(100);
-      if (filter === 'active') q = q.in('status', ['new', 'preparing']);
+      if (filter === 'active') q = q.in('status', ['new', 'preparing', 'ready']);
+      else if (filter === 'done') q = q.eq('status', 'done');
       var r = await q;
       if (r.error) return { ok: false, error: errMsg(r.error) };
       var b = await sb.rpc('admin_blocked');
@@ -180,6 +184,57 @@
         if (r.error) return null;
         return r.data.map(function (x) { return { id: x.id, code: x.code, name: x.user_name || 'Guest', total: Number(x.total) }; });
       } catch (e) { return null; }
+    },
+    unconfirmOrder: async function (id) {
+      try {
+        var r = await sb.rpc('unconfirm_order', { p_id: id });
+        invalidate();
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        return { ok: true, order: mapOrder(r.data) };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+    adminStats: async function () {
+      try {
+        var r = await sb.rpc('admin_stats');
+        if (r.error) return null;
+        return r.data;
+      } catch (e) { return null; }
+    },
+    saveProduct: async function (p) {
+      try {
+        var r = await sb.rpc('admin_save_product', { p_id: p.id == null ? null : Number(p.id), p_name: p.name, p_price: Number(p.price), p_category: p.cat, p_featured: !!p.featured, p_soldout: !!p.soldout });
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        await Cloud.loadProducts(true);
+        return { ok: true, product: r.data };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+    deleteProduct: async function (id) {
+      try {
+        var r = await sb.rpc('admin_delete_product', { p_id: Number(id) });
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        await Cloud.loadProducts(true);
+        return { ok: true };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+    /* The menu lives in the database so the admin can change prices and items. config.js is the fallback. */
+    loadProducts: async function (force) {
+      if (!force && prodAt && Date.now() - prodAt < 30000) return;
+      try {
+        var r = await sb.from('products').select('id,no,name,category,price,featured,soldout').order('no');
+        if (r.error || !r.data) return;
+        var list = r.data.map(function (x) { return { id: x.id, no: x.no, cat: x.category, name: x.name, price: Number(x.price), featured: !!x.featured, soldout: !!x.soldout }; });
+        C.products.length = 0;
+        list.forEach(function (x) { C.products.push(x); });
+        prodAt = Date.now();
+      } catch (e) { /* keep the menu we already have */ }
+    },
+    topItems: async function () {
+      if (topAt && Date.now() - topAt < 60000) return topIds;
+      try {
+        var r = await sb.rpc('top_items');
+        if (!r.error && Array.isArray(r.data)) { topIds = r.data; topAt = Date.now(); }
+      } catch (e) { /* the badge is optional */ }
+      return topIds;
     },
     changeAdminCode: async function (oldCode, newCode) {
       try {
