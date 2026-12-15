@@ -358,8 +358,9 @@
     var f = state.adminFilter || 'active';
     setTimeout(function () { loadAdmin(); if (adminTimer) clearInterval(adminTimer); adminTimer = setInterval(function () { if (state.route === 'admin') loadAdmin(); }, 15000); }, 0);
     return '<div class="container page-head"><h1>Orders</h1><p>New orders show up here every few seconds. Points are added to the customer when you mark an order done.</p></div>' +
-      '<div class="container" style="padding-bottom:60px"><div class="chips" role="group" aria-label="Filter orders"><button type="button" class="chip' + (f === 'active' ? ' on' : '') + '" data-act="adm-filter" data-f="active">Open</button><button type="button" class="chip' + (f === 'all' ? ' on' : '') + '" data-act="adm-filter" data-f="all">All recent</button><button type="button" class="chip" data-act="adm-refresh">Refresh</button></div>' +
-      '<div id="admList" class="adm-list" aria-live="polite"><div class="card empty"><p>Loading orders…</p></div></div></div>';
+      '<div class="container" style="padding-bottom:60px"><p class="note" style="margin-bottom:12px">You hear a sound and see a pop-up when a new order arrives, as long as this site is open in a browser tab.</p><div class="chips" role="group" aria-label="Filter orders"><button type="button" class="chip' + (f === 'active' ? ' on' : '') + '" data-act="adm-filter" data-f="active">Open</button><button type="button" class="chip' + (f === 'all' ? ' on' : '') + '" data-act="adm-filter" data-f="all">All recent</button><button type="button" class="chip" data-act="adm-refresh">Refresh</button><button type="button" class="chip" data-act="alerts-on">Turn on sound and pop-up alerts</button></div>' +
+      '<div id="admList" class="adm-list" aria-live="polite"><div class="card empty"><p>Loading orders…</p></div></div>' +
+      '<details class="card pad" style="margin-top:28px"><summary style="cursor:pointer;font-weight:700">Change the secret code</summary><form id="codeForm" style="margin-top:14px;display:grid;gap:10px;max-width:320px"><input name="old" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Current code" aria-label="Current code" required><input name="new" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="New code (4 to 8 digits)" aria-label="New code" required><div class="form-error" id="codeMsg" role="alert"></div><button class="btn sm" type="submit">Save new code</button></form></details></div>';
   };
 
   function luckyNotice() {
@@ -370,6 +371,68 @@
     if (seen === lb.code) return;
     try { localStorage.setItem(key, lb.code); } catch (e) {}
     setTimeout(function () { toast('Lucky drop on ' + lb.code + ': you won ' + bonusText(lb.bonus) + '!'); }, 400);
+  }
+
+  /* ---------- secret-code dialog ---------- */
+  function askCode(msg, err) {
+    return new Promise(function (resolve) {
+      var ov = document.createElement('div'); ov.className = 'modal-ov';
+      ov.innerHTML = '<div class="card pad modal" role="dialog" aria-modal="true" aria-labelledby="mdT"><h3 id="mdT">Secret code</h3><p class="muted">' + esc(msg) + '</p>' +
+        '<input id="mdIn" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="Secret code"><div class="form-error" id="mdErr" role="alert">' + esc(err || '') + '</div>' +
+        '<div class="adm-acts"><button type="button" class="btn" id="mdOk">Confirm</button><button type="button" class="btn ghost" id="mdNo">Cancel</button></div></div>';
+      document.body.appendChild(ov);
+      var inp = ov.querySelector('#mdIn');
+      function done(v) { ov.remove(); resolve(v); }
+      ov.querySelector('#mdOk').onclick = function () { if (inp.value) done(inp.value); else ov.querySelector('#mdErr').textContent = 'Enter the code.'; };
+      ov.querySelector('#mdNo').onclick = function () { done(null); };
+      ov.addEventListener('keydown', function (e) { if (e.key === 'Enter') ov.querySelector('#mdOk').click(); if (e.key === 'Escape') done(null); });
+      inp.focus();
+    });
+  }
+
+  /* ---------- new-order alerts for the admin (works while the site is open in a tab) ---------- */
+  var watch = { timer: null, seen: null, ctx: null, title: document.title };
+  function audio() {
+    try { watch.ctx = watch.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (watch.ctx.state === 'suspended') watch.ctx.resume(); } catch (e) {}
+    return watch.ctx;
+  }
+  document.addEventListener('click', function () { if (state.user && state.user.isAdmin) audio(); });
+  function beep() {
+    var ctx = audio(); if (!ctx) return;
+    try {
+      [0, 0.28].forEach(function (t, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.25);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.27);
+      });
+    } catch (e) {}
+  }
+  function setOrderBadge(n) {
+    var al = $('#adminLink'); if (al) al.textContent = 'Orders' + (n ? ' (' + n + ')' : '');
+    document.title = n ? '(' + n + ') New order · ' + watch.title : watch.title;
+  }
+  async function pollNew() {
+    if (!state.user || !state.user.isAdmin || !Store.newOrders) return;
+    var list = await Store.newOrders(); if (!list) return;
+    var first = !watch.seen; watch.seen = watch.seen || {};
+    var fresh = list.filter(function (o) { return !watch.seen[o.id]; });
+    list.forEach(function (o) { watch.seen[o.id] = 1; });
+    setOrderBadge(list.length);
+    if (first && list.length) toast(list.length + (list.length === 1 ? ' new order is waiting' : ' new orders are waiting'));
+    else if (fresh.length) {
+      fresh.forEach(function (o) {
+        toast('New order ' + o.code + ' · ' + o.name + ' · ' + sar(o.total));
+        try { if ('Notification' in window && Notification.permission === 'granted') new Notification('New order ' + o.code, { body: o.name + ' · ' + sar(o.total) }); } catch (e) {}
+      });
+      beep();
+    }
+    if ((fresh.length || first) && state.route === 'admin') loadAdmin();
+  }
+  function watchAdmin() {
+    var on = !!(state.user && state.user.isAdmin && isCloud());
+    if (on && !watch.timer) { pollNew(); watch.timer = setInterval(pollNew, 12000); }
+    if (!on && watch.timer) { clearInterval(watch.timer); watch.timer = null; watch.seen = null; setOrderBadge(0); }
   }
 
   /* ---------- render ---------- */
@@ -390,6 +453,7 @@
       if (opts.focus !== false) { try { view.focus({ preventScroll: true }); } catch (e) {} }
     }
     updateChrome();
+    watchAdmin();
   }
   function scrollToCat(id) {
     state.activeCat = id;
@@ -452,12 +516,25 @@
       case 'adm-filter': state.adminFilter = el.dataset.f; await render(); break;
       case 'adm-refresh': await loadAdmin(); toast('Orders refreshed'); break;
       case 'ord':
-        if (el.dataset.st === 'done' && !confirm('Mark ' + el.dataset.code + ' as done?\n\nCustomer: ' + el.dataset.who + '\nTotal paid: ' + el.dataset.total + ' SAR\n\nOnly continue if you received the payment. The customer gets the coins now.')) break;
-        if (el.dataset.st === 'cancelled' && !confirm('Cancel ' + el.dataset.code + '? No coins are given, and any points used are returned.')) break;
-        el.disabled = true;
-        var ar = await Store.setOrderStatus(Number(id), el.dataset.st);
+        var st = el.dataset.st, ar;
+        if (st === 'cancelled' && !confirm('Cancel ' + el.dataset.code + '? No coins are given, and any points used are returned.')) break;
+        if (st === 'done') {
+          var code = null, codeErr = '';
+          for (;;) {
+            code = await askCode('Order ' + el.dataset.code + ' · ' + el.dataset.who + ' · ' + el.dataset.total + ' SAR. Enter your secret code to confirm the payment and give the customer their coins.', codeErr);
+            if (code === null) break;
+            el.disabled = true; ar = await Store.setOrderStatus(Number(id), st, code); el.disabled = false;
+            if (ar.ok || !/^Wrong secret code/.test(ar.error)) break;
+            codeErr = ar.error;
+          }
+          if (code === null) break;
+        } else { el.disabled = true; ar = await Store.setOrderStatus(Number(id), st); }
         if (!ar.ok) { toast(ar.error); el.disabled = false; break; }
-        toast('Order ' + ar.order.code + ': ' + (STATUS[ar.order.status] || ar.order.status) + (ar.order.bonus ? '. Lucky drop: ' + bonusText(ar.order.bonus) + '!' : '')); await loadAdmin();
+        toast('Order ' + ar.order.code + ': ' + (STATUS[ar.order.status] || ar.order.status) + (ar.order.bonus ? '. Lucky drop: ' + bonusText(ar.order.bonus) + '!' : '')); await loadAdmin(); pollNew();
+        break;
+      case 'alerts-on':
+        audio(); beep();
+        if ('Notification' in window) { var perm = await Notification.requestPermission(); toast(perm === 'granted' ? 'Alerts are on' : 'Sound is on. Desktop pop-ups are blocked in this browser.'); } else toast('Sound is on');
         break;
       case 'block':
         var blk = el.dataset.flag === '1';
@@ -485,6 +562,13 @@
   });
 
   document.addEventListener('submit', async function (e) {
+    if (e.target.id === 'codeForm') {
+      e.preventDefault();
+      var cf = e.target, msg = $('#codeMsg'); msg.textContent = '';
+      var cr = await Store.changeAdminCode(cf.old.value, cf.new.value);
+      if (!cr.ok) { msg.textContent = cr.error; return; }
+      cf.reset(); toast('Secret code changed'); return;
+    }
     if (e.target.id !== 'authForm') return;
     e.preventDefault();
     var f = e.target, mode = f.dataset.mode, err = $('#formError');

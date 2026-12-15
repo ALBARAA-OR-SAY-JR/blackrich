@@ -165,12 +165,28 @@
         return { ok: true, blocked: !!flag };
       } catch (e) { return { ok: false, error: errMsg(e) }; }
     },
-    setOrderStatus: async function (id, status) {
+    setOrderStatus: async function (id, status, code) {
       try {
-        var r = await sb.rpc('set_order_status', { p_id: id, p_status: status });
+        var r = await sb.rpc('set_order_status', { p_id: id, p_status: status, p_code: code || null });
         invalidate();
         if (r.error) return { ok: false, error: errMsg(r.error) };
+        if (r.data && r.data.error) return { ok: false, error: r.data.error };
         return { ok: true, order: mapOrder(r.data) };
+      } catch (e) { return { ok: false, error: errMsg(e) }; }
+    },
+    newOrders: async function () {
+      try {
+        var r = await sb.from('orders').select('id,code,user_name,total').eq('status', 'new').order('id');
+        if (r.error) return null;
+        return r.data.map(function (x) { return { id: x.id, code: x.code, name: x.user_name || 'Guest', total: Number(x.total) }; });
+      } catch (e) { return null; }
+    },
+    changeAdminCode: async function (oldCode, newCode) {
+      try {
+        var r = await sb.rpc('change_admin_code', { p_old: oldCode, p_new: newCode });
+        if (r.error) return { ok: false, error: errMsg(r.error) };
+        if (r.data && r.data.error) return { ok: false, error: r.data.error };
+        return { ok: true };
       } catch (e) { return { ok: false, error: errMsg(e) }; }
     }
   };
